@@ -1636,6 +1636,57 @@ mod tests {
     }
 
     #[test]
+    fn parses_gemini_4_neon_standard_rates_without_batch_rates() {
+        let md = r#"
+## Gemini 4 Neon  {% id="gemini-4-neon" %}
+
+{% callout type="note" %}
+  Gemini 4 Neon is not available on the Free tier.
+{% /callout %}
+
+{% tabs %}
+  {% tab title="Standard" %}
+  {% table %}
+  * Feature
+  * Free Tier
+  * Paid Tier, per 1M tokens in USD
+  ---
+  * Input price
+  * Not available
+  * $3.00
+  ---
+  * Output price (including thinking tokens)
+  * Not available
+  * $15.00
+  ---
+  * Context caching price
+  * Not available
+  * $0.15   
+  Implicit caching only (explicit caching is not supported).
+  {% /table %}
+  {% /tab %}
+  {% tab title="Batch" %}
+  {% table %}
+  * Input price
+  * Not available
+  * $1.50
+  ---
+  * Output price (including thinking tokens)
+  * Not available
+  * $7.50
+  {% /table %}
+  {% /tab %}
+{% /tabs %}
+        "#;
+        let prices = parse_gemini_prices(md, NaiveDate::from_ymd_opt(2026, 11, 29).unwrap());
+        assert_eq!(prices.len(), 1);
+        assert_eq!(prices[0].model, "gemini-4-neon");
+        assert_eq!((prices[0].input, prices[0].output, prices[0].cached), (3.0, 15.0, 0.15));
+        assert!(builtin_fallback_prices().iter().any(|price| price.model == "gemini-4-neon"
+            && (price.input, price.output, price.cached) == (3.0, 15.0, 0.15)));
+    }
+
+    #[test]
     fn parses_anthropic_markdown_pricing_table() {
         let md = r#"
 | Model | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens |

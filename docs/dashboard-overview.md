@@ -34,11 +34,13 @@ not change these observations.
 
 **Account status** counts every indexed account. Available requires fresh,
 unambiguous observations for both 5-hour and weekly windows of all families in
-the menu's quota scope, with every value above the reserve threshold. Disabled
-or restricted accounts, or any known window at or below reserve, are unavailable.
-Missing, unreadable, stale, protected or incomplete observations remain unknown
-unless an explicit restriction or a known low window already establishes
-unavailability. These are quota readiness counts, not live login verification.
+the menu's quota scope, with every value above the reserve threshold. Accounts
+with any known window at or below reserve are low; disabled, restricted or
+validation-blocked accounts are unavailable. Missing, unreadable, stale,
+protected or incomplete observations, including a summary that omits a selected
+family, remain unknown unless an explicit restriction or a known low window
+already classifies the account. These are quota readiness counts, not live
+login verification.
 
 **Aggregate quota** reuses the menu's projection, selected family scope,
 visibility preference, freshness interval and equal-weight account/family mean.
@@ -65,8 +67,9 @@ Rates are parsed once per day from Google's Gemini pricing page and Anthropic's
 Claude pricing page. A page that cannot be parsed is reported as a warning and the
 built-in rate table is used, so a silent parser break cannot pass as fresh official
 pricing; the affected models are never guessed.
-Gemini reasoning labels such as `Gemini 3.8 Flash (High)`, Gemini 4 Carbon/Hydrogen
-effort tiers such as `gemini-4-carbon-high` and `gemini-4-hydrogen-xhigh`, and
+Gemini reasoning labels such as `Gemini 3.8 Flash (High)`, Gemini 4 Carbon/Hydrogen/Neon
+effort tiers such as `gemini-4-carbon-high`, `gemini-4-hydrogen-xhigh` and
+`Gemini 4 Neon (XHigh)`, and
 internal experiment names such as `gemini-3.8-flash-exp-b` estimate the same
 version's basic model rate.
 The rule recognizes new experiment labels without a model-version allow-list.

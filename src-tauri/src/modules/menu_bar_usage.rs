@@ -80,7 +80,7 @@ pub(crate) fn pricing_keys(model: &str) -> (String, Option<String>) {
     static ORCHESTRATOR: OnceLock<regex::Regex> = OnceLock::new();
     let exact = TOKENS.get_or_init(|| regex::Regex::new(r"[a-z]+|[0-9]+").unwrap())
         .find_iter(model).map(|token| token.as_str()).collect::<Vec<_>>().join("-");
-    let pattern = GEMINI.get_or_init(|| regex::Regex::new(r"^gemini-([0-9]+(?:-[0-9]+)*)-(flash(?:-lite)?|pro|argon|hydrogen|carbon|neon)(?:-(.*))?$").unwrap());
+    let pattern = GEMINI.get_or_init(|| regex::Regex::new(r"^gemini-([0-9]+(?:-[0-9]+)*)-(flash(?:-lite)?|pro|argon|carbon|hydrogen|neon)(?:-(.*))?$").unwrap());
     if let Some(gemini) = pattern.captures(&exact) {
         let suffix: Vec<_> = gemini.get(3).map(|value| value.as_str().split('-').collect()).unwrap_or_default();
         let base = is_alias_suffix(&suffix).then(|| format!("gemini-{}-{}", &gemini[1], &gemini[2]));

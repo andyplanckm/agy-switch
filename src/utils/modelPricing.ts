@@ -26,7 +26,7 @@ const pricingKeys = (model: string) => {
     const name = model.toLowerCase().replace(/-n$/, '');
     const tokens = name.match(/[a-z]+|[0-9]+/g) || [];
     const exact = tokens.join('-');
-    const gemini = /^gemini-([0-9]+(?:-[0-9]+)*)-(flash(?:-lite)?|pro|argon|hydrogen|carbon|neon)(?:-(.*))?$/.exec(exact);
+    const gemini = /^gemini-([0-9]+(?:-[0-9]+)*)-(flash(?:-lite)?|pro|argon|carbon|hydrogen|neon)(?:-(.*))?$/.exec(exact);
     if (gemini) {
         const suffix = gemini[3]?.split('-') || [];
         return { exact, base: isAliasSuffix(suffix) ? `gemini-${gemini[1]}-${gemini[2]}` : undefined };

@@ -255,10 +255,14 @@ pub async fn import_account_transfer(
 }
 
 /// 内部辅助功能：在添加或导入账号后自动刷新一次额度
+/// Skipped while automatic quota queries are off; the user refreshes manually.
 async fn internal_refresh_account_quota(
     app: &tauri::AppHandle,
     account: &mut Account,
 ) -> Result<QuotaData, String> {
+    if !modules::automatic_quota_refresh_enabled() {
+        return Err("automatic_quota_refresh_disabled".into());
+    }
     modules::logger::log_info(&format!("自动触发刷新配额: {}", account.email));
 
     // 使用带重试的查询 (Shared logic)
@@ -325,6 +329,11 @@ pub async fn refresh_all_quotas(app_handle: tauri::AppHandle) -> Result<RefreshS
 }
 /// 加载配置
 #[tauri::command]
+pub async fn resolve_quota_refresh_notice(enable_auto_refresh: bool) -> Result<AppConfig, String> {
+    modules::resolve_quota_refresh_notice(enable_auto_refresh)
+}
+
+#[tauri::command]
 pub async fn load_config() -> Result<AppConfig, String> {
     modules::load_app_config()
 }
@@ -390,9 +399,8 @@ pub async fn cancel_oauth_login() -> Result<(), String> {
 
 /// 手动提交 OAuth Code (用于远程环境无法自动回调时)
 #[tauri::command]
-pub async fn submit_oauth_code(code: String, state: Option<String>) -> Result<(), String> {
-    modules::logger::log_info("收到手动提交 OAuth Code 请求");
-    modules::oauth_server::submit_oauth_code(code, state).await
+pub fn submit_oauth_code(callback_url: String) -> Result<(), String> {
+    modules::oauth_server::submit_oauth_callback(&callback_url)
 }
 
 #[tauri::command]

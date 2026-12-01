@@ -372,7 +372,7 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
         setMessage(t('accounts.add.oauth.manual_submitting'));
 
         try {
-            await invoke('submit_oauth_code', { code: manualCode.trim(), state: null });
+            await invoke('submit_oauth_code', { callbackUrl: manualCode.trim() });
 
             // 提交成功反馈
             setStatus('success');
@@ -392,6 +392,12 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
             let errStr = String(error);
             if (errStr.includes("No active OAuth flow")) {
                 setMessage(t('accounts.add.oauth.error_no_flow'));
+                setStatus('error');
+            } else if (errStr.includes('oauth_invalid_callback')) {
+                setMessage(t('accounts.add.oauth.error_invalid_callback'));
+                setStatus('error');
+            } else if (errStr.includes('oauth_flow_not_waiting')) {
+                setMessage(t('accounts.add.oauth.error_flow_not_waiting'));
                 setStatus('error');
             } else {
                 setMessage(`${t('common.error')}: ${errStr}`);
