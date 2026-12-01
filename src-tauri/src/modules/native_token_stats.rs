@@ -669,6 +669,25 @@ fn discover_database_files() -> Result<Vec<PathBuf>, String> {
     Ok(paths)
 }
 
+/// 零锁探测本地 Antigravity 会话库（含 WAL 日志）最近一次修改时间，用于驱动生成结束后的单账号配额快刷打点。
+pub fn latest_local_db_mtime() -> Option<std::time::SystemTime> {
+    let paths = discover_database_files().ok()?;
+    let mut latest: Option<std::time::SystemTime> = None;
+    for db_path in paths {
+        for candidate in [
+            db_path.clone(),
+            PathBuf::from(format!("{}-wal", db_path.display())),
+        ] {
+            if let Ok(meta) = fs::metadata(&candidate) {
+                if let Ok(modified) = meta.modified() {
+                    latest = Some(latest.map_or(modified, |cur| cur.max(modified)));
+                }
+            }
+        }
+    }
+    latest
+}
+
 fn decode_varint(bytes: &[u8], offset: usize) -> Option<(u64, usize)> {
     if offset >= bytes.len() {
         return None;

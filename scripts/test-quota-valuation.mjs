@@ -6,7 +6,7 @@ import ts from 'typescript';
 // Transpile currency.ts and quotaValuation.ts
 const transpile = (path) => {
     const code = readFileSync(new URL(path, import.meta.url), 'utf8');
-    return ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.ES2022 } }).outputText;
+    return ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 } }).outputText;
 };
 
 const currencyCode = transpile('../src/utils/currency.ts');
@@ -341,6 +341,142 @@ test('formatValuationStructured outputs structured fields for 3-tier card UI', (
     assert.equal(resCycle.cycleCompareTone, 'increase');
     assert.ok(resCycle.title.includes('最近单次变化: ↓7%'));
     assert.ok(resCycle.title.includes('周期环比变化: 环比 +9%'));
+});
+
+test('resolvePoolSlotCapacityTokens protects shared Ultra/Pro accounts from severe dilution while respecting manual_reference', async () => {
+    const dashCode = transpile('../src/utils/accountDashboard.ts');
+    const dashUrl = `data:text/javascript;base64,${Buffer.from(dashCode).toString('base64')}`;
+    const cfgCode = transpile('../src/types/config.ts');
+    const cfgUrl = `data:text/javascript;base64,${Buffer.from(cfgCode).toString('base64')}`;
+    const mbCode = transpile('../src/utils/menuBarOverview.ts')
+        .replace(/from\s+['"]\.\/accountDashboard['"]/g, `from "${dashUrl}"`)
+        .replace(/from\s+['"]\.\.\/types\/config['"]/g, `from "${cfgUrl}"`);
+    const mbUrl = `data:text/javascript;base64,${Buffer.from(mbCode).toString('base64')}`;
+    const qvUrl = `data:text/javascript;base64,${Buffer.from(qvCode).toString('base64')}`;
+    const argonCode = transpile('../src/utils/argonPoolOverview.ts')
+        .replace(/from\s+['"]\.\/accountDashboard['"]/g, `from "${dashUrl}"`)
+        .replace(/from\s+['"]\.\/menuBarOverview['"]/g, `from "${mbUrl}"`)
+        .replace(/from\s+['"]\.\/quotaValuation['"]/g, `from "${qvUrl}"`);
+    const { resolvePoolSlotCapacityTokens, argonPoolOverview, GEMINI_WEEKLY_BASELINE_TOKENS } = await import(
+        `data:text/javascript;base64,${Buffer.from(argonCode).toString('base64')}`
+    );
+
+    const sharedUltraAccount = {
+        id: 'ultra-shared',
+        email: 'ultra@example.com',
+        subscription_tier: 'ULTRA',
+        quota: { subscription_tier: 'ULTRA' },
+    };
+
+    // 1. Diluted used_only fallback (e.g. local user used 1M tokens while shared co-users consumed 50%):
+    // must fall back to Ultra 50M baseline instead of 2M!
+    const dilutedUsedOnly = resolvePoolSlotCapacityTokens(sharedUltraAccount, 'gemini', 50, {
+        'ultra-shared': [{
+            bucket_id: 'gemini-weekly',
+            window: 'weekly',
+            pool: 'gemini',
+            remaining_fraction: 0.5,
+            reset_time: '2026-11-14T12:00:00Z',
+            provenance: 'used_only',
+            used_usd: 2.0,
+            used_cny: 14.5,
+            used_tokens: 1_000_000,
+        }],
+    });
+    assert.equal(dilutedUsedOnly.capacityTokens, GEMINI_WEEKLY_BASELINE_TOKENS.ultra);
+    assert.equal(dilutedUsedOnly.tokenSource, 'tier_baseline');
+    assert.equal(dilutedUsedOnly.tier, 'ultra');
+
+    // 2. Explicit manual_reference below 40% is still respected if user deliberately set a custom share cap
+    const manualShare = resolvePoolSlotCapacityTokens(sharedUltraAccount, 'gemini', 50, {
+        'ultra-shared': [{
+            bucket_id: 'gemini-weekly',
+            window: 'weekly',
+            pool: 'gemini',
+            remaining_fraction: 0.5,
+            reset_time: '2026-11-14T12:00:00Z',
+            provenance: 'manual_reference',
+            used_usd: 2.0,
+            used_cny: 14.5,
+            used_tokens: 1_000_000,
+            estimated_total_tokens: 15_000_000,
+        }],
+    });
+    assert.equal(manualShare.capacityTokens, 15_000_000);
+    assert.equal(manualShare.tokenSource, 'calibrated');
+
+    // 3. Pro and Ultra both use a single unified Gemini weekly slot without splitting an Argon sub-pool
+    const now = Date.parse('2026-11-24T12:00:00Z');
+    const resetTime = '2026-12-01T12:00:00Z';
+    const unified = argonPoolOverview({
+        indexed_total: 2,
+        accounts: [
+            {
+                id: 'pro-1',
+                email: 'pro@example.com',
+                subscription_tier: 'PRO',
+                read_status: 'loaded',
+                disabled: false,
+                protected_models: [],
+                quota: {
+                    subscription_tier: 'PRO',
+                    last_updated: Math.floor(now / 1000),
+                    models: [],
+                    groups: [{
+                        display_name: 'Gemini Models',
+                        buckets: [{
+                            bucket_id: 'gemini-weekly',
+                            window: 'weekly',
+                            remaining_fraction: 1,
+                            remaining_fraction_known: true,
+                            reset_time: resetTime,
+                        }],
+                    }],
+                },
+            },
+            {
+                id: 'ultra-1',
+                email: 'ultra@example.com',
+                subscription_tier: 'ULTRA',
+                read_status: 'loaded',
+                disabled: false,
+                protected_models: [],
+                quota: {
+                    subscription_tier: 'ULTRA',
+                    last_updated: Math.floor(now / 1000),
+                    models: [],
+                    groups: [
+                        {
+                            display_name: 'Gemini Models',
+                            buckets: [{
+                                bucket_id: 'gemini-weekly',
+                                window: 'weekly',
+                                remaining_fraction: 0.8,
+                                remaining_fraction_known: true,
+                                reset_time: resetTime,
+                            }],
+                        },
+                        {
+                            display_name: 'Gemini 4 Argon',
+                            buckets: [{
+                                bucket_id: 'gemini-argon-wtu-weekly',
+                                window: 'weekly',
+                                remaining_fraction: 0.5,
+                                remaining_fraction_known: true,
+                                reset_time: resetTime,
+                            }],
+                        },
+                    ],
+                },
+            },
+        ],
+    }, now);
+    assert.equal(unified.total, 2);
+    assert.equal(unified.covered, 2);
+    assert.equal(unified.complete, true);
+    assert.deepEqual(unified.accounts.map(a => a.id), ['pro-1:gemini-weekly', 'ultra-1:gemini-weekly']);
+    assert.deepEqual(unified.accounts.map(a => a.scope), ['all_gemini4', 'all_gemini4']);
+    assert.ok(unified.remaining !== null && Math.abs(unified.remaining - ((17_500_000 * 100 + 87_500_000 * 80) / (17_500_000 + 87_500_000))) < 1e-6);
 });
 
 

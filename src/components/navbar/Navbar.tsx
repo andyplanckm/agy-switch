@@ -90,20 +90,20 @@ function Navbar() {
     return (
         <nav
             style={{ position: 'sticky', top: 0, zIndex: 150 }}
-            className="pt-9 transition-all duration-200 bg-[#FAFBFC] dark:bg-base-300"
+            className="pt-6 pb-1 transition-all duration-200 bg-[#FAFBFC] dark:bg-base-300"
         >
             {/* 窗口拖拽区域 - Tauri 专用 */}
             {isTauri() && (
                 <div
-                    className="absolute top-9 left-0 right-0 h-16"
+                    className="absolute top-0 left-0 right-0 h-14"
                     style={{ zIndex: 5, backgroundColor: 'rgba(0,0,0,0.001)' }}
                     data-tauri-drag-region
                 />
             )}
 
-            <div className="max-w-7xl mx-auto px-4 relative" style={{ zIndex: 10 }}>
+            <div className="navbar-shell max-w-7xl mx-auto px-4 relative" style={{ zIndex: 10 }}>
                 {/* 三项主导航独立绝对居中，避免两侧内容宽度不同造成视觉偏右 */}
-                <div className="relative flex h-16 items-center justify-between gap-4">
+                <div className="relative flex h-12 items-center justify-between gap-4">
                     {/* Logo - 自然左对齐 */}
                     <div className="flex items-center shrink-0 min-w-0">
                         <NavLogo />

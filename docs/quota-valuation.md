@@ -17,7 +17,11 @@ model prices used by the dashboard. It is an estimate, never a bill.
   rather than guessed.
 - **Attribution** uses recorded active spans. A machine that switched accounts
   splits its local records across those spans instead of crediting one account with
-  everything.
+  everything. On a shared or multi-device account, checkpoint drops that occurred
+  with no local generation events are excluded from the local extrapolation
+  denominator, and severely diluted observations (<40% of the tier reference cap in
+  both cost and raw token volume) fall back to the reference or calibrated cap
+  instead of shrinking the pool total or polluting calibration samples.
 - **Pools stay separate.** Gemini, Claude/GPT, Gemini 4 Argon and Gemini 4 Carbon
   are valued on their own buckets. A shared pool is never blended into a dedicated one.
 - **Small consumption is not extrapolated.** Below 3% of a window the total is not

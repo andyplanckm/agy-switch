@@ -13,6 +13,98 @@ export function weeklyQuotaItems(quota?: QuotaData) {
     }));
 }
 
+export interface QuotaPoolWindowEntry {
+  id: string;
+  bucketId: string;
+  window: '5h' | 'weekly';
+  percentage: number | null;
+  resetTime: string;
+}
+
+export interface QuotaPoolGroupEntry {
+  key: string;
+  kind: QuotaPoolKind | null;
+  title: string;
+  shortTitle: string;
+  shared: boolean;
+  windows: QuotaPoolWindowEntry[];
+}
+
+/** Group reported quota_groups by canonical pool (Gemini, Claude/GPT, Argon, Carbon, or future pools) with weekly + 5h windows. */
+export function quotaPoolGroups(quota?: QuotaData): QuotaPoolGroupEntry[] {
+  if (!quota?.quota_groups?.length) return [];
+  const poolMap = new Map<string, QuotaPoolGroupEntry>();
+  const seenBuckets = new Map<string, { bucketId: string; percentage: number | null; resetTime: string }>();
+
+  for (const group of quota.quota_groups) {
+    for (const bucket of group.buckets || []) {
+      const rawWindow = bucket.window.trim().toLowerCase();
+      const lowerId = bucket.bucket_id.trim().toLowerCase();
+      const window: '5h' | 'weekly' | null =
+        rawWindow === 'weekly' || lowerId.endsWith('-weekly') ? 'weekly'
+        : rawWindow === '5h' || lowerId.endsWith('-5h') ? '5h'
+        : null;
+      if (!window) continue;
+
+      const kind = quotaPoolKind(bucket.bucket_id, group.display_name);
+      const key = kind ?? `custom:${group.display_name || bucket.bucket_id}`;
+      let entry = poolMap.get(key);
+      if (!entry) {
+        const shortTitle =
+          kind === 'gemini' ? 'Gemini'
+          : kind === 'other' ? 'Claude / GPT'
+          : kind === 'argon' ? 'Gemini 4 Argon'
+          : kind === 'carbon' ? 'Gemini 4 Carbon'
+          : group.display_name || bucket.display_name || bucket.bucket_id;
+        const title =
+          kind === 'gemini' ? 'Gemini Models'
+          : kind === 'other' ? 'Claude and GPT models'
+          : shortTitle;
+        entry = {
+          key,
+          kind,
+          title,
+          shortTitle,
+          shared: kind === 'gemini' || kind === 'other',
+          windows: [],
+        };
+        poolMap.set(key, entry);
+      }
+
+      const pct = observedPercentage(bucket.remaining_fraction, bucket.remaining_fraction_known, true);
+      const windowKey = `${key}:${window}`;
+      const prev = seenBuckets.get(windowKey);
+      if (prev) {
+        if (prev.bucketId !== bucket.bucket_id || prev.percentage !== pct || prev.resetTime !== bucket.reset_time) {
+          const target = entry.windows.find(w => w.window === window);
+          if (target) target.percentage = null;
+        }
+        continue;
+      }
+
+      seenBuckets.set(windowKey, { bucketId: bucket.bucket_id, percentage: pct, resetTime: bucket.reset_time });
+      entry.windows.push({
+        id: `${entry.key}-${bucket.bucket_id || window}`,
+        bucketId: bucket.bucket_id,
+        window,
+        percentage: pct,
+        resetTime: bucket.reset_time,
+      });
+    }
+  }
+
+  const poolOrder = (kind: QuotaPoolKind | null) =>
+    kind === 'gemini' ? 0 : kind === 'other' ? 1 : kind === 'argon' ? 2 : kind === 'carbon' ? 3 : 4;
+
+  return [...poolMap.values()]
+    .filter(group => group.windows.length > 0)
+    .map(group => ({
+      ...group,
+      windows: [...group.windows].sort((a, b) => (a.window === b.window ? 0 : a.window === 'weekly' ? -1 : 1)),
+    }))
+    .sort((a, b) => poolOrder(a.kind) - poolOrder(b.kind));
+}
+
 export interface CompactQuotaRow {
   id: string;
   label: string;

@@ -78,7 +78,8 @@ export function QuotaItem({
 
     // 2. 当 percentage !== null 时，采用图 1 同款清晰直观三段式布局
     const isZh = i18n.language.startsWith('zh');
-    const roundedPercent = Math.round(percentage);
+    const usedPercent = Math.max(0, Math.min(100, Math.round(100 - percentage)));
+    const split = valuationStructured?.attributionSplit;
 
     return (
         <div
@@ -89,7 +90,7 @@ export function QuotaItem({
             )}
             title={valuationStructured?.title || valuationTitle || title || (typeof label === 'string' ? label : undefined)}
         >
-            {/* 第 1 行：名称 + 醒目剩余百分比 */}
+            {/* 第 1 行：名称 + 醒目已用百分比 */}
             <div className="w-full flex items-center justify-between text-[11px] leading-tight">
                 <div className="flex items-center gap-1.5 min-w-0 truncate font-semibold text-gray-800 dark:text-gray-100">
                     {Icon && <Icon size={13} className="shrink-0 text-gray-500 dark:text-gray-400" />}
@@ -105,8 +106,8 @@ export function QuotaItem({
                         <span title={t('accounts.quota_protected')}><Lock className="w-2.5 h-2.5 text-amber-500" /></span>
                     )}
                     <span className={cn(getTextColorClass(percentage), "inline-flex items-center gap-1")}>
-                        <span className="text-[10px] font-normal opacity-80">{isZh ? '剩余' : 'Left'}</span>
-                        <span>{roundedPercent}%</span>
+                        <span className="text-[10px] font-normal opacity-80">{isZh ? '已用' : 'Used'}</span>
+                        <span>{usedPercent}%</span>
                     </span>
                     {valuationStructured?.lastDeltaText && (
                         <span
@@ -124,15 +125,32 @@ export function QuotaItem({
                 </div>
             </div>
 
-            {/* 第 2 行：独立实心细圆角进度条 (100% 复刻图 1) */}
-            <div className="w-full h-1.5 rounded-full bg-gray-200 dark:bg-white/10 overflow-hidden">
-                <div
-                    className={cn(
-                        "h-full rounded-full transition-all duration-500 ease-out",
-                        getBgColorClass(percentage)
-                    )}
-                    style={{ width: `${Math.max(0, Math.min(100, percentage))}%` }}
-                />
+            {/* 第 2 行：已用进度条（未用为 0%，Ultra 拆分本机蓝 + 家庭组橙） */}
+            <div className="w-full h-1.5 rounded-full bg-gray-200 dark:bg-white/10 overflow-hidden flex">
+                {usedPercent > 0 && (!split || !split.isSharedPool ? (
+                    <div
+                        className={cn(
+                            "h-full transition-all duration-300",
+                            percentage <= 10 ? getBgColorClass(percentage) : "bg-blue-600 dark:bg-blue-500"
+                        )}
+                        style={{ width: `${usedPercent}%` }}
+                    />
+                ) : (
+                    <>
+                        {(split.localPct ?? 0) > 0.05 && (
+                            <div
+                                className="h-full bg-blue-600 dark:bg-blue-500 transition-all duration-300"
+                                style={{ width: `${Math.min(usedPercent, split.localPct ?? 0)}%` }}
+                            />
+                        )}
+                        {(split.externalPct ?? 0) > 0.05 && (
+                            <div
+                                className="h-full bg-amber-500 transition-all duration-300"
+                                style={{ width: `${Math.min(Math.max(0, usedPercent - (split.localPct ?? 0)), split.externalPct ?? 0)}%` }}
+                            />
+                        )}
+                    </>
+                ))}
             </div>
 
             {/* 第 3 行：左侧双图标美刀/人民币/Token + 右侧重置倒计时 (100% 复刻图 1) */}
@@ -144,6 +162,9 @@ export function QuotaItem({
                             <span className="flex items-center gap-0.5 text-gray-600 dark:text-gray-300 font-medium shrink-0">
                                 <TrendingDown className="w-3 h-3 text-sky-500 shrink-0" />
                                 <span>{valuationStructured.usedText}</span>
+                                {valuationStructured.usedRawText && (
+                                    <span className="text-gray-400 dark:text-gray-500 font-normal">({valuationStructured.usedRawText})</span>
+                                )}
                             </span>
                             {/* 剩余/总额上限指标 */}
                             {valuationStructured.quotaText && (
@@ -183,7 +204,7 @@ export function QuotaItem({
 
                 {/* 右侧：重置倒计时 (窄卡片里换行而不是压住金额) */}
                 <div className="shrink-0 ml-auto whitespace-nowrap">
-                    {resetTime ? (
+                { resetTime ? (
                         <span className="flex items-center gap-0.5 font-medium text-amber-600 dark:text-amber-400">
                             <Clock className="w-2.5 h-2.5 shrink-0" />
                             <span>{formatTimeRemaining(resetTime)}</span>
@@ -193,6 +214,13 @@ export function QuotaItem({
                     )}
                 </div>
             </div>
+            {split?.summaryText && (
+                <div className="pl-3.5">
+                    <span className="account-valuation-split" title={valuationStructured?.title}>
+                        {split.summaryText}
+                    </span>
+                </div>
+            )}
         </div>
     );
 }

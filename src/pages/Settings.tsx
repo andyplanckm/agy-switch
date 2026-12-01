@@ -10,8 +10,10 @@ import UpdateSettings from '../components/settings/UpdateSettings';
 import DesktopSettings from '../components/settings/DesktopSettings';
 import DashboardSettings from '../components/settings/DashboardSettings';
 import ModelDisplaySettings from '../components/settings/ModelDisplaySettings';
+import ModelPricingSettings from '../components/settings/ModelPricingSettings';
 import ExperimentalSettings from '../components/settings/ExperimentalSettings';
 import NetworkSettings from '../components/settings/NetworkSettings';
+import WeeklyWarmupSettings from '../components/settings/WeeklyWarmupSettings';
 import { AutoSwitchSettings } from '../components/autoSwitch/AutoSwitch';
 import SettingsNavigation, { SETTINGS_SECTIONS, SettingsSection } from '../components/settings/SettingsNavigation';
 import '../components/settings/SettingsLayout.css';
@@ -292,6 +294,9 @@ function Settings() {
                 {/* 1. 卡片与列表展示模型 */}
                 <ModelDisplaySettings embedded />
 
+                {/* 2. 模型定价与 models.dev 同步 */}
+                <ModelPricingSettings />
+
                 {/* 2. 定时后台刷新与多端同步 */}
                 <section className="rounded-2xl border border-gray-200/80 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900/80 divide-y divide-gray-100 dark:divide-slate-800">
                     <div className="p-5 sm:p-6">
@@ -363,6 +368,7 @@ function Settings() {
             </div>
         ),
         autoSwitch: <AutoSwitchSettings />,
+        warmup: <WeeklyWarmupSettings active={section === 'warmup'} />,
         experimental: <ExperimentalSettings active={section === 'experimental'} />,
     };
 

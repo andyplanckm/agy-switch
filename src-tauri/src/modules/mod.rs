@@ -1,4 +1,5 @@
 pub mod account;
+pub mod account_avatar;
 pub mod account_dashboard;
 pub mod account_service;
 pub mod account_sync;
@@ -51,3 +52,4 @@ pub mod app_experiments;
 #[cfg(any(target_os = "windows", test))]
 pub(crate) mod app_metadata_windows;
 pub mod updater;
+pub mod weekly_warmup;

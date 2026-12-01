@@ -6,7 +6,8 @@ import { showToast } from '../components/common/ToastContainer';
 import { estimateApiCost, findModelPricing } from '../utils/modelPricing';
 import { useConfigStore } from '../stores/useConfigStore';
 import { dashboardCards, dashboardGridClass, DEFAULT_MENU_BAR_PREFERENCES, type DashboardCardId } from '../types/config';
-import { dashboardOverview } from '../utils/dashboardOverview';
+import { dashboardOverview, dashboardAccountDetails } from '../utils/dashboardOverview';
+import AccountStatusDialog from '../components/accounts/AccountStatusDialog';
 import { averageRequestInput } from '../utils/dashboardUsage';
 import { quotaDisplay, quotaTone } from '../utils/menuBarOverview';
 import { useDashboardOverview } from '../hooks/useDashboardOverview';
@@ -271,6 +272,7 @@ function TokenCard({
     hint,
     locale,
     children,
+    action,
 }: {
     cardId: DashboardCardId;
     label: string;
@@ -283,6 +285,7 @@ function TokenCard({
     hint?: string;
     locale: string;
     children?: ReactNode;
+    action?: ReactNode;
 }) {
     return (
         <div data-dashboard-card={cardId} title={detail === null ? hint : undefined} className="relative min-w-0 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm transition-all hover:border-gray-200 hover:shadow-md dark:border-base-200 dark:bg-base-100">
@@ -293,6 +296,7 @@ function TokenCard({
                     </span>
                     {label}
                 </div>
+                {action}
             </div>
             {children ?? <div className="break-words text-xl font-bold tracking-tight text-gray-900 dark:text-base-content" title={`${displayValue || formatTokens(value, locale)}${unit ? ` ${unit}` : ''}`}>
                 {displayValue || compactTokens(value, locale)}
@@ -310,6 +314,7 @@ function TokenCard({
 }
 
 function Dashboard() {
+    const [statusOpen, setStatusOpen] = useState(false);
     const config = useConfigStore(state => state.config);
     const visibleCards = dashboardCards(config?.dashboard?.cards);
     const accountData = useDashboardOverview(Boolean(config) && visibleCards.some(id => ['account_status', 'aggregate_quota'].includes(id)));
@@ -321,6 +326,9 @@ function Dashboard() {
     [accountData.snapshot, accountData.now, accountData.reserve, quotaPreferences, config?.refresh_interval, config?.quota_protection.threshold_percentage]);
     const quotaScope = t(`local_dashboard.quota_scope_${quotaPreferences.quota_scope}`);
     const overviewUnavailable = t(accountData.failed ? 'local_dashboard.overview_failed' : accountData.loading ? 'local_dashboard.overview_loading' : 'local_dashboard.overview_unknown');
+    const statusEntries = useMemo(() => accountData.snapshot ? dashboardAccountDetails(accountData.snapshot, quotaPreferences, accountData.now,
+        config?.refresh_interval, accountData.reserve ?? config?.quota_protection.threshold_percentage ?? 10) : [],
+        [accountData.snapshot, quotaPreferences, accountData.now, config?.refresh_interval, accountData.reserve, config?.quota_protection.threshold_percentage]);
     const currencyMode = config?.quota_valuation?.currency ?? 'usd';
     const usdToCnyRate = config?.quota_valuation?.usd_to_cny_rate ?? 7.25;
     const rangeLabels: Record<RangeKey, string> = {
@@ -593,6 +601,8 @@ function Dashboard() {
             locale={locale}
         />),
         account_status: (<TokenCard cardId="account_status"
+            action={<button type="button" disabled={!accountData.snapshot} onClick={() => setStatusOpen(true)} aria-label={t('account_availability.details_title')}
+                className="shrink-0 text-[10px] text-blue-500 hover:text-blue-700 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400">{t('account_availability.details')} ›</button>}
             label={t('local_dashboard.account_status')}
             value={overview?.accounts.total ?? 0}
             displayValue={overview ? formatTokens(overview.accounts.total, locale) : '—'}
@@ -651,6 +661,8 @@ function Dashboard() {
 
     return (
         <div className="h-full w-full overflow-y-auto">
+            {statusOpen && <AccountStatusDialog entries={statusEntries} threshold={overview?.threshold ?? 10} scope={quotaScope}
+                onClose={() => setStatusOpen(false)} onRefresh={() => accountData.refresh()} />}
             <div className="mx-auto flex min-h-full max-w-7xl flex-col gap-2 p-3 lg:h-full lg:min-h-0 lg:p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">

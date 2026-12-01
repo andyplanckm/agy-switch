@@ -32,7 +32,13 @@ export const familyOf = (name: string): QuotaFamily | null => {
   return kind === 'argon' || kind === 'carbon' ? null : kind;
 };
 const unknown = (reason: QuotaReason): FamilyQuota => ({ remaining: null, reason, resets: [], pools: 0 });
-const validReset = (value: string, now: number) => Number.isFinite(Date.parse(value)) && Date.parse(value) > now;
+const resetState = (value: string, remaining: number, now: number): 'valid' | 'expired' | 'unknown' => {
+  const trimmed = value.trim();
+  if (!trimmed) return remaining >= 100 ? 'valid' : 'unknown';
+  const parsed = Date.parse(trimmed);
+  if (!Number.isFinite(parsed)) return 'unknown';
+  return parsed > now ? 'valid' : 'expired';
+};
 
 export function menuBarAccount(account: DashboardAccount, now: number, staleMinutes = 15): AccountQuotaView {
   const blocked = account.validation_blocked && (!account.validation_blocked_until || account.validation_blocked_until * 1000 > now);
@@ -62,9 +68,10 @@ export function menuBarAccount(account: DashboardAccount, now: number, staleMinu
     if ([...owners].some(([key, values]) => values.size > 1 && values.has(family) && JSON.parse(key)[1] === window)) return unknown('conflict');
     const rows = pools.flatMap(pool => pool.windows.filter(row => row.kind === family && row.window.trim().toLowerCase() === window));
     if (!rows.length || rows.some(row => row.remaining === null || row.key.startsWith('unidentified:'))) return unknown(rows.some(row => row.conflict) ? 'conflict' : 'unknown');
-    if (rows.some(row => !validReset(row.resetTime, now))) return unknown(rows.some(row => Number.isFinite(Date.parse(row.resetTime)) && Date.parse(row.resetTime) <= now) ? 'expired' : 'unknown');
+    const states = rows.map(row => resetState(row.resetTime, row.remaining as number, now));
+    if (states.some(state => state !== 'valid')) return unknown(states.includes('expired') ? 'expired' : 'unknown');
     return { remaining: rows.reduce((sum, row) => sum + (row.remaining as number), 0) / rows.length,
-      reason: null, resets: [...new Set(rows.map(row => row.resetTime))], pools: rows.length };
+      reason: null, resets: [...new Set(rows.map(row => row.resetTime.trim()).filter(Boolean))], pools: rows.length };
   }
   return { account, switchable: !unavailable,
     argonWeekly: quota('argon', 'weekly'), argonReported: pools.some(pool => pool.windows.some(row => row.kind === 'argon')),
@@ -74,7 +81,7 @@ export function menuBarAccount(account: DashboardAccount, now: number, staleMinu
 
 /** Only accounts reporting the dedicated pool participate; missing observations stay unknown. */
 export function aggregateArgon(accounts: AccountQuotaView[]) {
-  const reported = accounts.filter(view => view.argonReported);
+  const reported = accounts.filter(view => view.argonReported && !view.account.disabled);
   const known = reported.flatMap(view => view.argonWeekly.remaining === null ? [] : [view.argonWeekly.remaining]);
   const remaining = known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : null;
   return { remaining, used: remaining === null ? null : 100 - remaining, covered: known.length, total: reported.length };
@@ -82,7 +89,7 @@ export function aggregateArgon(accounts: AccountQuotaView[]) {
 
 /** Carbon is metered apart from the shared Gemini buckets when the provider reports it. */
 export function aggregateCarbon(accounts: AccountQuotaView[]) {
-  const reported = accounts.filter(view => view.carbonReported);
+  const reported = accounts.filter(view => view.carbonReported && !view.account.disabled);
   const known = reported.flatMap(view => view.carbonWeekly.remaining === null ? [] : [view.carbonWeekly.remaining]);
   const remaining = known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : null;
   return { remaining, used: remaining === null ? null : 100 - remaining, covered: known.length, total: reported.length };

@@ -768,6 +768,64 @@ pub fn save_account(account: &Account) -> Result<(), String> {
     save_account_at_path(&account_path, account)
 }
 
+/// Merge provider profile and refreshed credential fields into freshly read
+/// files, preserving concurrent quota/remark edits, ordering and selection.
+pub(crate) fn save_google_profile(snapshot: &Account, prepared: &TokenData, name: Option<String>) -> Result<Account, String> {
+    let _write = lock_account_file_updates().map_err(|_| "profile_save_failed")?;
+    let account_lock = get_account_lock(&snapshot.id);
+    let _account_write = account_lock.lock().map_err(|_| "profile_save_failed")?;
+    let root = get_data_dir().map_err(|_| "profile_save_failed")?;
+    save_google_profile_in_dir(&root, snapshot, prepared, name)
+}
+
+fn merge_google_profile(account: &mut serde_json::Value, index: &mut serde_json::Value,
+    snapshot: &Account, prepared: &TokenData, name: Option<String>) -> Result<Account, String> {
+    let latest: Account = serde_json::from_value(account.clone()).map_err(|_| "profile_save_failed")?;
+    if latest.id != snapshot.id || !latest.email.eq_ignore_ascii_case(&snapshot.email)
+        || latest.token.refresh_token != snapshot.token.refresh_token {
+        return Err("profile_account_changed".into());
+    }
+    let summaries = index.get_mut("accounts").and_then(serde_json::Value::as_array_mut).ok_or("profile_save_failed")?;
+    let summary = summaries.iter_mut().find(|item| item.get("id").and_then(serde_json::Value::as_str) == Some(snapshot.id.as_str()))
+        .ok_or("profile_account_missing")?;
+    if !summary.get("email").and_then(serde_json::Value::as_str).is_some_and(|email| email.eq_ignore_ascii_case(&snapshot.email)) {
+        return Err("profile_account_changed".into());
+    }
+    // Modify raw JSON to also preserve unknown/future data fields.
+    let name = serde_json::to_value(name).map_err(|_| "profile_save_failed")?;
+    account["name"] = name.clone(); summary["name"] = name;
+    let refreshed = prepared.access_token != snapshot.token.access_token || prepared.expiry_timestamp != snapshot.token.expiry_timestamp;
+    if refreshed && prepared.expiry_timestamp >= latest.token.expiry_timestamp {
+        let token = account.get_mut("token").and_then(serde_json::Value::as_object_mut).ok_or("profile_save_failed")?;
+        let prepared = serde_json::to_value(prepared).map_err(|_| "profile_save_failed")?;
+        for field in ["access_token", "expires_in", "expiry_timestamp", "token_type", "id_token", "oauth_client_key"] {
+            if let Some(value) = prepared.get(field) { token.insert(field.into(), value.clone()); }
+        }
+        // Preserve the latest refresh_token, project_id, session_id and token email.
+    }
+    serde_json::from_value(account.clone()).map_err(|_| "profile_save_failed".into())
+}
+
+fn save_google_profile_in_dir(root: &std::path::Path, snapshot: &Account, prepared: &TokenData,
+    name: Option<String>) -> Result<Account, String> {
+    let account_path = root.join(ACCOUNTS_DIR).join(format!("{}.json", snapshot.id));
+    let index_path = root.join(ACCOUNTS_INDEX);
+    let original = fs::read(&account_path).map_err(|_| "profile_account_missing")?;
+    let index_bytes = fs::read(&index_path).map_err(|_| "profile_save_failed")?;
+    let mut account = serde_json::from_slice(&original).map_err(|_| "profile_save_failed")?;
+    let mut index = serde_json::from_slice(&index_bytes).map_err(|_| "profile_save_failed")?;
+    let latest = merge_google_profile(&mut account, &mut index, snapshot, prepared, name)?;
+    let bytes = serde_json::to_vec_pretty(&account).map_err(|_| "profile_save_failed")?;
+    let index_bytes = serde_json::to_vec_pretty(&index).map_err(|_| "profile_save_failed")?;
+    crate::utils::fs::write_atomic(&account_path, &bytes).map_err(|_| "profile_save_failed")?;
+    if crate::utils::fs::write_atomic(&index_path, &index_bytes).is_err() {
+        // Best-effort rollback while both writers remain locked.
+        let _ = crate::utils::fs::write_atomic(&account_path, &original);
+        return Err("profile_save_failed".into());
+    }
+    Ok(latest)
+}
+
 /// List all accounts
 pub fn list_accounts() -> Result<Vec<Account>, String> {
     crate::modules::logger::log_info("Listing accounts...");
@@ -1367,7 +1425,7 @@ pub fn set_current_account_id_with_target(
 }
 
 /// Update account quota
-fn normalize_protected_model_id(model_name: &str) -> Option<String> {
+pub(crate) fn normalize_protected_model_id(model_name: &str) -> Option<String> {
     let lower = model_name.to_lowercase();
     if lower.contains("image") {
         return Some(

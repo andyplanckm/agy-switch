@@ -95,6 +95,18 @@ try {
   assert.equal(readFileSync(join(data, 'accounts.json'), 'utf8'), orderedIndex);
   assert.equal(readFileSync(join(data, 'accounts/test-1.json'), 'utf8'), JSON.stringify(noQuota));
   assert.equal(readFileSync(join(data, 'accounts/test-2.json'), 'utf8'), second);
+  const initialWarmup = JSON.parse(run(['warmup', 'show', '--json']).stdout);
+  assert.equal(initialWarmup.config.enabled, false);
+  assert.equal(initialWarmup.scheduler, 'desktop_only');
+  const savedWarmup = JSON.parse(run(['warmup', 'set', '--enabled', 'true', '--accounts', 'second@example.invalid,test-1', '--groups', 'claude,gemini', '--model-gemini', 'gemini-3.8-flash-low', '--json']).stdout);
+  assert.equal(savedWarmup.config.enabled, true);
+  assert.deepEqual(savedWarmup.config.account_ids, ['test-2', 'test-1']);
+  assert.deepEqual(savedWarmup.config.groups, ['claude', 'gemini']);
+  assert.equal(savedWarmup.config.models.gemini, 'gemini-3.8-flash-low');
+  run(['warmup', 'set', '--enabled', 'true', '--accounts', 'missing@example.invalid'], 1);
+  assert.equal(JSON.parse(run(['warmup', 'disable', '--json']).stdout).config.enabled, false);
+  assert.equal(readFileSync(join(data, 'accounts.json'), 'utf8'), orderedIndex);
+  assert.equal(readFileSync(join(data, 'accounts/test-2.json'), 'utf8'), second);
   // The experimental switch belongs to Switch. It must not read an account,
   // contact the App, alter client preferences or require a desktop session.
   const savedGui = JSON.stringify({ language: 'en', theme: 'light' });

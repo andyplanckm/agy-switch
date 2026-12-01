@@ -260,11 +260,13 @@ pub fn run() {
         }))
         .manage(modules::desktop::DesktopRuntime::default())
         .manage(modules::auto_switch::Runtime::default())
+        .manage(modules::weekly_warmup::Runtime::default())
         .setup(move |app| {
             info!("Setup starting...");
             #[cfg(target_os = "macos")]
             modules::desktop::install_dashboard_shortcut(app.handle())?;
             modules::auto_switch::start(app.handle().clone());
+            modules::weekly_warmup::start(app.handle().clone());
             modules::quota_refresh::start(app.handle().clone());
             modules::account_sync::start(app.handle().clone());
             if tray_enabled {
@@ -295,6 +297,11 @@ pub fn run() {
             modules::auto_switch::get_auto_switch_status,
             modules::auto_switch::check_auto_switch_now,
             modules::auto_switch::cancel_auto_switch,
+            modules::account_avatar::get_account_avatar,
+            modules::account_avatar::refresh_account_profile,
+            modules::weekly_warmup::get_weekly_warmup_snapshot,
+            modules::weekly_warmup::set_weekly_warmup_config,
+            modules::weekly_warmup::run_weekly_warmup_now,
             modules::desktop::get_desktop_settings,
             modules::desktop::get_menu_bar_appearance,
             modules::desktop::set_desktop_preferences,
@@ -339,11 +346,24 @@ pub fn run() {
             modules::desktop::open_project_page,
             commands::set_window_theme,
             commands::update_account_label,
+            commands::toggle_account_disabled,
+            commands::set_accounts_disabled,
             commands::get_local_token_usage,
             commands::get_menu_bar_usage,
             commands::get_api_pricing,
+            commands::sync_api_pricing,
+            commands::set_api_pricing_sync_config,
+            commands::upsert_model_pricing,
+            commands::delete_model_pricing,
+            commands::import_models_dev_pricing,
+            commands::reset_api_pricing,
+            commands::get_models_dev_catalog,
             commands::get_exchange_rate,
             commands::get_account_quota_valuations,
+            commands::start_solo_calibration,
+            commands::stop_solo_calibration,
+            commands::set_account_sharing_mode,
+            commands::reset_pool_calibration,
             commands::get_quota_cycle_history,
             commands::check_for_updates,
             commands::download_and_install_update,

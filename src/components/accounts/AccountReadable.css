@@ -1,0 +1,161 @@
+/* Plan B: centered readable layout, 3-tier spacious quota rows and larger readable typography. */
+.account-page {font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif; max-width:1480px; padding:8px 20px 6px;gap:8px;color:#344862;min-height:0;transition:max-width .2s ease}
+.account-page.is-dual-centered {max-width:1100px}
+.account-page.is-wide-grid {max-width:1840px}
+.account-page .argon-pool-summary {max-width:100%;width:100%}
+html[data-accounts-layout] .navbar-shell {max-width:1480px;padding-left:20px;padding-right:20px;transition:max-width .2s ease}
+html[data-accounts-layout="dual"] .navbar-shell {max-width:1100px}
+html[data-accounts-layout="wide"] .navbar-shell {max-width:1840px}
+.account-page .accounts-heading h1 {font-size:18px;line-height:24px}
+.account-page .accounts-heading {flex-shrink:0;margin-top:0;margin-bottom:0;flex-wrap:wrap;gap:8px 14px}
+.account-page .accounts-heading p {font-size:11.5px;line-height:16px;color:#74859e;margin-top:0}
+.account-page .accounts-column-select {font-size:12px;color:#6e809b}
+.account-page .account-screen-grid {overflow-y:auto;overflow-x:hidden;padding:1px 2px 4px;container:account-screen / inline-size}
+.account-screen-grid .accounts-grid-layout {min-height:0;height:auto;align-items:stretch;gap:14px;padding:0}
+.account-page .account-card-view {position:relative;border-color:#e4eaf3;box-shadow:0 3px 12px #2b416308;border-radius:15px}
+.account-page .account-card-view.is-current {border-color:#6ea2f8;box-shadow:0 6px 20px rgba(59,130,246,.10),0 0 0 1px rgba(59,130,246,.12)}
+.account-page .account-card-view.is-current::before {content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#3b82f6,#6366f1,#06b6d4);z-index:2;pointer-events:none}
+.account-page .is-compact.account-card-view.is-current::before {top:0;bottom:0;left:0;right:auto;width:3px;height:auto;background:linear-gradient(180deg,#3b82f6,#6366f1,#06b6d4)}
+.account-page .account-card-view.is-tall {min-height:0}
+.account-page .account-card-view {container:account-card / inline-size}
+.account-page .account-card-header {padding:10px 16px 8px;flex-shrink:0}
+.account-page .is-current .account-card-header {background:linear-gradient(125deg,#eef5ff,#fff)}
+.account-page .account-identity {min-height:36px;gap:10px}
+.account-page .account-avatar {width:36px;height:36px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px #fff,0 1px 5px #243f6012}
+.account-name-heading {display:flex;align-items:center;gap:7px;min-width:0}
+.account-current-pill {display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:9999px;background:#2563eb;color:#fff;font-size:10.5px;font-weight:600;line-height:16px;white-space:nowrap;flex-shrink:0}
+.account-page .account-name h3 {font-size:17px;line-height:1.25;font-weight:650;color:#24354e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}
+.account-page .account-name p {font-size:12px;color:#6c83a2;line-height:1.35;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal}
+.account-page .account-header-meta {margin-top:6px;gap:6px}
+.account-page .account-tier {font-size:11.5px;padding:2px 7px}
+.account-header-statuses {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.account-page .account-current-label,.account-page .account-availability {font-size:11.5px}
+.account-page .account-readiness-reason {font-size:11px;color:#8b7381;margin-top:3px;line-height:1.35;min-height:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-page .account-readiness-reason:empty {display:none}
+.account-page .account-card-quotas {padding:6px 16px 8px}
+.account-page .is-tall .account-quota-blocks {gap:0}
+.account-page .is-tall .account-provider,.account-page .is-tall .account-models {display:contents}
+.account-page .is-tall .account-provider-heading {display:none}
+.account-model-section-title {display:flex;align-items:center;justify-content:space-between;flex-shrink:0;font-size:11.5px;color:#7287a4;line-height:17px;margin-bottom:1px}
+.account-model-section-title>span:last-child {font-size:11px}
+.account-page .is-tall .account-model-row {flex:0 0 auto;display:flex;flex-direction:column;justify-content:flex-start;padding:8px 0;border-bottom:1px solid #f0f3f8;border-top:0}
+.account-page .is-tall .account-model-row:last-child {border-bottom:0}
+.account-page .account-model-title {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;font-weight:600;color:#24354e}
+.account-page .is-tall .account-model-title,.account-page .is-tall .account-quota-track,.account-page .is-tall .account-model-valuation {flex-shrink:0}
+.account-page .account-model-title-left {display:flex;align-items:center;gap:6px;min-width:0;flex:1;overflow-wrap:normal}
+.account-page .account-model-title-right {display:flex;align-items:baseline;gap:10px;flex-shrink:0}
+.account-model-name {font-size:14.5px;font-weight:600;color:#24354e;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-model-icon {display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:#edf5ff;color:#6ba6dd;flex-shrink:0;font-style:normal}
+.model-argon .account-model-icon, .model-carbon .account-model-icon {background:#fff6e7;color:#c9a259}
+.model-claude .account-model-icon {background:#f1edff;color:#9c8bd6}
+.account-page .quota-number {font-size:18.5px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums;color:#2d435f}
+.account-page .quota-number.quota-warning {color:#b28b49}
+.account-page .quota-number.quota-low {color:#cc6980}
+.account-page .quota-number.quota-unknown {color:#8391a6}
+.account-page .quota-window-tag {font-size:11.5px;line-height:1.35;background:#f1f5f9;border:0;padding:1px 6px;border-radius:5px;color:#64748b;white-space:nowrap;flex-shrink:0}
+.account-page .quota-window-tag.is-weekly {color:#b45309;background:#fef3c7}
+.account-page .account-model-reset {display:inline-flex;align-items:center;gap:3px;font-size:12px;color:#6c819e;white-space:nowrap;font-variant-numeric:tabular-nums}
+.account-page .account-quota-track {height:5px;margin-bottom:5px;background:#edf2f8;color:#82b5e4}
+.account-page .model-argon .account-quota-track, .account-page .model-carbon .account-quota-track {color:#81b9a8}
+.account-page .model-claude .account-quota-track {color:#a99bdd}
+.account-page .account-quota-track.quota-warning {color:#d4b67d}
+.account-page .account-quota-track.quota-low {color:#df9aad}
+.account-page .account-model-valuation {margin-top:0;min-height:16px;font-size:12px;line-height:1.3}
+.account-page .account-valuation-badge,.account-page .account-valuation-compare,.account-page .account-valuation-delta {font-size:10.5px}
+.account-page .quota-weekly-overview {flex-shrink:0;background:#f8fafd;border:1px solid #eaf0f7;border-radius:9px;padding:8px 10px;margin:auto 0 0;min-height:80px;display:flex;flex-direction:column;justify-content:flex-start}
+.account-page .account-weekly-title {font-size:11.5px;font-weight:550;color:#6e84a3;margin:0 0 3px}
+.account-page .account-weekly-row {font-size:11.5px;color:#667c9b;gap:6px}
+.account-page .account-weekly-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;color:#4f6685}
+.account-weekly-reset {font-size:11px;color:#788aa4;white-space:nowrap;font-variant-numeric:tabular-nums}
+.account-page .account-weekly-value {gap:5px;flex-shrink:0}
+.account-page .account-weekly-value>b {font-size:12px;font-weight:600;min-width:32px}
+.account-page .account-mini-track {width:34px}
+.account-page .account-card-footer {padding:7px 16px 5px;background:#fff;flex-shrink:0;gap:6px}
+.account-page .account-switch-button {font-size:12px;font-weight:500;padding:5px 10px;min-height:28px;color:#5d82b8;border-color:#dbe6f7;background:#f4f8ff}
+.account-page .account-switch-button.is-active-switch {background:#eff6ff;border-color:#bfdbfe;color:#2563eb;font-weight:600}
+.account-page .account-card-actions {gap:2px}
+.account-page .account-card-actions>button {width:26px;height:28px;padding:4px;color:#7c92b0;transition:color .15s ease,background-color .15s ease}
+.account-page .account-card-actions>button.account-action-danger {color:#b58491}
+.account-page .account-card-actions>button.account-action-danger:hover:not(:disabled) {color:#e11d48;background:#fff1f2}
+.account-page .account-card-updated {font-size:11px;line-height:1.35;color:#788aa3;padding:0 16px 7px;background:#fff;flex-shrink:0}
+.account-page .account-blocked-notice {min-height:0;flex:1}
+.account-page>.flex-none:last-of-type>div {padding:3px 2px}
+.account-page>.flex-none:last-of-type button {padding-top:4px;padding-bottom:4px}
+.account-page .is-compact .account-model-section-title {display:none}
+.account-page .is-compact .account-model-icon {width:20px;height:20px}
+.account-page .is-compact .account-model-name {font-size:12.5px}
+.account-page .is-compact .quota-number {font-size:15px}
+.account-page .is-compact .account-model-reset,.account-page .is-compact .quota-window-tag {font-size:11px}
+.account-page .is-compact .account-weekly-reset {display:none}
+.account-page .is-compact .account-card-header {padding:12px 14px}
+.account-page .is-compact .account-card-footer {background:none}
+.account-page .is-compact .account-card-updated {background:none}
+@media(min-width:1700px) and (min-height:950px) {
+ .account-page .account-card-header {padding:12px 18px 9px}
+ .account-page .account-card-quotas {padding:8px 18px 9px}
+ .account-page .is-tall .account-model-row {padding:9px 0}
+ .account-page .account-name h3 {font-size:18px}
+ .account-page .account-name p {font-size:12.5px}
+ .account-page .account-avatar {width:38px;height:38px}
+ .account-page .account-model-name {font-size:15px}
+ .account-page .quota-number {font-size:19.5px}
+ .account-page .account-model-reset,.account-page .account-model-valuation {font-size:12px}
+ .account-page .quota-weekly-overview {padding:8px 10px;margin-top:auto}
+ .account-page .account-weekly-row,.account-page .account-weekly-reset {font-size:11.5px}
+ .account-page .account-mini-track {width:36px}
+ .account-page .account-card-footer {padding:8px 18px 6px}
+ .account-page .account-card-updated {font-size:11px;padding:0 18px 8px}
+}
+@media(max-width:1023px) {.account-page {padding-top:8px}}
+@media(max-width:699px) {.account-page {padding-left:12px;padding-right:12px}html[data-accounts-layout] .navbar-shell {padding-left:12px;padding-right:12px}.account-page .accounts-heading p {font-size:11px}}
+@container account-card (max-width:340px) {
+ .account-page .account-card-header {padding:8px 11px 6px}
+ .account-page .account-identity {gap:7px;min-height:30px}
+ .account-page .account-avatar {width:30px;height:30px}
+ .account-page .account-name h3 {font-size:14.5px}
+ .account-page .account-name p {font-size:10.5px}
+ .account-page .account-header-meta {margin-top:5px}
+ .account-page .account-readiness-reason {font-size:10px;margin-top:2px}
+ .account-page .account-card-quotas {padding:5px 11px 6px}
+ .account-page .is-tall .account-model-row {padding:6px 0}
+ .account-page .account-model-title {gap:5px;margin-bottom:4px}
+ .account-page .account-model-title-left {gap:4px}
+ .account-page .account-model-title-right {gap:6px}
+ .account-page .account-model-name {font-size:12.5px}
+ .account-page .account-model-icon {width:19px;height:19px}
+ .account-page .quota-number {font-size:15.5px}
+ .account-page .quota-window-tag {display:none}
+ .account-page .account-model-reset {font-size:10.5px;flex-shrink:0}
+ .account-page .account-quota-track {height:4px;margin-bottom:4px}
+ .account-page .account-model-valuation {font-size:10px;margin-top:0;min-height:14px}
+ .account-page .account-valuation-compare {display:none}
+ .account-page .quota-weekly-overview {padding:6px 8px;min-height:74px}
+ .account-page .account-weekly-title,.account-page .account-weekly-row,.account-page .account-weekly-value>b {font-size:10.5px}
+ .account-page .account-weekly-reset {font-size:10px}
+ .account-page .account-weekly-subrow {font-size:9px}
+ .account-page .account-mini-track {width:24px}
+ .account-page .account-card-footer {padding:6px 10px 4px;gap:4px}
+ .account-page .account-switch-button {font-size:10.5px;padding:4px 7px;min-height:26px;gap:4px}
+ .account-page .account-card-actions>button {width:23px;height:25px;padding:4px}
+ .account-page .account-card-updated {font-size:10px;padding:0 10px 6px}
+}
+.dark .account-page .account-card-view {background:#1d2533;border-color:#354156;color:#d4deed}
+.dark .account-page .account-card-view.is-current {border-color:#4f86e8;box-shadow:0 6px 22px rgba(37,99,235,.18),0 0 0 1px rgba(96,165,250,.18)}
+.dark .account-current-pill {background:#3b82f6;color:#fff}
+.dark .account-page .account-card-header,.dark .account-page .account-card-footer,.dark .account-page .account-card-updated {background:transparent;border-color:#354156}
+.dark .account-page .is-current .account-card-header {background:linear-gradient(125deg,#1e314d,#1d2533)}
+.dark .account-page .account-name h3,.dark .account-page .account-model-title,.dark .account-page .account-model-name,.dark .account-page .quota-number {color:#d4deed}
+.dark .account-page .quota-number.quota-low {color:#f49bb1}
+.dark .account-page .quota-window-tag {background:#283548;color:#94a3b8}
+.dark .account-page .quota-window-tag.is-weekly {background:#3b2d18;color:#fbbf24}
+.dark .account-page .account-model-row {border-color:#354156}
+.dark .account-page .quota-weekly-overview {background:#222d3e;border-color:#354156}
+.dark .account-page .account-weekly-item + .account-weekly-item {border-color:#334158}
+.dark .account-page .account-weekly-name,.dark .account-page .account-valuation-quota,.dark .account-page .account-weekly-quota {color:#c5d4ea}
+.dark .account-page .account-valuation-badge,.dark .account-page .account-valuation-delta,.dark .account-page .account-valuation-compare {background:#2a374b;color:#9eb3cf}
+.dark .account-page .account-model-icon {background:#2b3a53}
+.dark .account-page .account-switch-button {background:#283852;border-color:#3b5275;color:#a4c6fb}
+.dark .account-page .account-switch-button.is-active-switch {background:#1e3a5f;border-color:#3b82f680;color:#93c5fd}
+.dark .account-page .account-card-actions>button.account-action-danger {color:#b67a8a}
+.dark .account-page .account-card-actions>button.account-action-danger:hover:not(:disabled) {color:#fb7185;background:rgba(244,63,94,.16)}
+.dark .account-page .account-quota-track,.dark .account-page .account-mini-track {background:#364256}

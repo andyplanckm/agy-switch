@@ -20,8 +20,10 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Account } from '../../types/account';
-import type { BucketValuation } from '../../utils/quotaValuation';
 import AccountCard from './AccountCard';
+import type { AccountQuotaWindow } from './AccountQuotaBlocks';
+import type { AccountReadiness } from '../../utils/dashboardOverview';
+import type { BucketValuation } from '../../utils/quotaValuation';
 
 interface AccountGridProps {
     accounts: Account[];
@@ -35,9 +37,14 @@ interface AccountGridProps {
     onEditLabel: (accountId: string) => void;
     onDelete: (accountId: string) => void;
     onExport?: (accountId: string) => void;
+    onToggleDisabled?: (accountId: string) => void;
     onViewCycleHistory?: (accountId: string) => void;
     onReorder?: (accountIds: string[]) => void;
-    quotaWindow?: '5h' | 'weekly';
+    quotaWindow?: AccountQuotaWindow;
+    columns?: number;
+    compact?: boolean;
+    statusById?: Map<string, AccountReadiness>;
+    reserve?: number;
     valuationsMap?: Record<string, BucketValuation[]>;
 }
 
@@ -53,8 +60,12 @@ interface SortableAccountCardProps {
     onEditLabel: () => void;
     onDelete: () => void;
     onExport?: () => void;
+    onToggleDisabled?: () => void;
     onViewCycleHistory?: () => void;
-    quotaWindow?: '5h' | 'weekly';
+    quotaWindow?: AccountQuotaWindow;
+    compact?: boolean;
+    readiness?: AccountReadiness;
+    reserve?: number;
     valuations?: BucketValuation[];
 }
 
@@ -70,9 +81,10 @@ function SortableAccountCard({
     onEditLabel,
     onDelete,
     onExport,
+    onToggleDisabled,
     onViewCycleHistory,
     quotaWindow,
-    valuations,
+    compact, readiness, reserve, valuations,
 }: SortableAccountCardProps) {
     const {
         attributes,
@@ -104,9 +116,10 @@ function SortableAccountCard({
                 onEditLabel={onEditLabel}
                 onDelete={onDelete}
                 onExport={onExport}
+                onToggleDisabled={onToggleDisabled}
                 onViewCycleHistory={onViewCycleHistory}
                 quotaWindow={quotaWindow}
-                valuations={valuations}
+                compact={compact} readiness={readiness} reserve={reserve} valuations={valuations}
                 dragHandleProps={{ attributes, listeners }}
                 isDragging={isDragging}
             />
@@ -126,10 +139,11 @@ function AccountGrid({
     onEditLabel,
     onDelete,
     onExport,
+    onToggleDisabled,
     onViewCycleHistory,
     onReorder,
     quotaWindow,
-    valuationsMap,
+    columns = 4, compact = false, statusById, reserve, valuationsMap,
 }: AccountGridProps) {
     const { t } = useTranslation();
     const [activeId, setActiveId] = useState<string | null>(null);
@@ -181,7 +195,7 @@ function AccountGrid({
             onDragEnd={handleDragEnd}
         >
             <SortableContext items={accountIds} strategy={rectSortingStrategy}>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 auto-rows-fr items-stretch">
+                <div data-account-grid data-view={compact ? 'compact' : 'grid'} className={`accounts-grid-layout ${compact ? 'is-compact' : ''}`} style={{ '--account-columns': columns } as React.CSSProperties}>
                     {accounts.map((account) => (
                         <SortableAccountCard
                             key={account.id}
@@ -196,8 +210,10 @@ function AccountGrid({
                             onEditLabel={() => onEditLabel(account.id)}
                             onDelete={() => onDelete(account.id)}
                             onExport={() => onExport?.(account.id)}
+                            onToggleDisabled={() => onToggleDisabled?.(account.id)}
                             onViewCycleHistory={() => onViewCycleHistory?.(account.id)}
                             quotaWindow={quotaWindow}
+                            compact={compact} readiness={statusById?.get(account.id)} reserve={reserve}
                             valuations={valuationsMap?.[account.id]}
                         />
                     ))}
@@ -220,6 +236,7 @@ function AccountGrid({
                             onEditLabel={() => {}}
                             onDelete={() => {}}
                             quotaWindow={quotaWindow}
+                            readiness={statusById?.get(activeAccount.id)} reserve={reserve}
                             valuations={valuationsMap?.[activeAccount.id]}
                         />
                     </div>

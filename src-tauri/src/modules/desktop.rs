@@ -487,6 +487,7 @@ fn reveal_main(app: &tauri::AppHandle) -> Result<(), String> {
         .get_webview_window("main")
         .ok_or("Main window is unavailable")?;
     window.unminimize().map_err(|e| e.to_string())?;
+    let _ = window.maximize();
     window.show().map_err(|e| e.to_string())?;
     window.set_focus().map_err(|e| e.to_string())?;
     reconcile_dock_preference(app)

@@ -366,12 +366,19 @@ fn remaining_single_model(q: &QuotaData, model: &str, now: i64) -> Result<f64, &
         {
             return Err("unknown_pool");
         }
-        let reset = chrono::DateTime::parse_from_rfc3339(&bucket.reset_time)
-            .map_err(|_| "unknown_pool")?
-            .timestamp();
-        // A reset deadline is not evidence that quota has actually recovered.
-        if reset <= now {
-            return Err("stale_quota");
+        let trimmed_reset = bucket.reset_time.trim();
+        if trimmed_reset.is_empty() {
+            if bucket.remaining_fraction < 1.0 {
+                return Err("unknown_pool");
+            }
+        } else {
+            let reset = chrono::DateTime::parse_from_rfc3339(trimmed_reset)
+                .map_err(|_| "unknown_pool")?
+                .timestamp();
+            // A reset deadline is not evidence that quota has actually recovered.
+            if reset <= now {
+                return Err("stale_quota");
+            }
         }
         let window = bucket.window.to_ascii_lowercase();
         let observation = (bucket.remaining_fraction, bucket.reset_time.as_str(), bucket.bucket_id.as_str());
@@ -1179,8 +1186,16 @@ async fn evaluate_core<E: Environment>(
                 continue;
             }
             if let Ok(a) = refresh(runtime, &environment, id, force).await {
-                if account_remaining(&a, &config.monitored_model, now)
-                    .is_ok_and(|p| p >= config.candidate_min_percentage as f64)
+                let shares_depleted_family_pool = source
+                    .quota
+                    .as_ref()
+                    .zip(a.quota.as_ref())
+                    .is_some_and(|(sq, aq)| {
+                        crate::modules::account_usage::accounts_share_live_quota_pool(sq, aq)
+                    });
+                if !shares_depleted_family_pool
+                    && account_remaining(&a, &config.monitored_model, now)
+                        .is_ok_and(|p| p >= config.candidate_min_percentage as f64)
                 {
                     candidate = Some(a);
                     break;
@@ -1605,6 +1620,19 @@ mod tests {
             remaining(&quota(0.8, 0.8), "missing-model", NOW),
             Err("unknown_pool")
         );
+    }
+    #[test]
+    fn full_unused_pool_allows_empty_reset_time_while_partial_or_invalid_fails_closed() {
+        let mut q = quota(1.0, 1.0);
+        for bucket in &mut q.quota_groups.as_mut().unwrap()[0].buckets {
+            bucket.reset_time = String::new();
+        }
+        assert_eq!(remaining(&q, "gemini-test", NOW), Ok(100.0));
+        q.quota_groups.as_mut().unwrap()[0].buckets[0].remaining_fraction = 0.8;
+        assert_eq!(remaining(&q, "gemini-test", NOW), Err("unknown_pool"));
+        q.quota_groups.as_mut().unwrap()[0].buckets[0].remaining_fraction = 1.0;
+        q.quota_groups.as_mut().unwrap()[0].buckets[0].reset_time = "bad".into();
+        assert_eq!(remaining(&q, "gemini-test", NOW), Err("unknown_pool"));
     }
     #[test]
     fn free_weekly_only_is_supported_without_inventing_paid_capacity() {

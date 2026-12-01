@@ -56,8 +56,47 @@ pub fn start(app: tauri::AppHandle) {
         let mut schedule = Schedule::default();
         let mut timer = tokio::time::interval(Duration::from_secs(5));
         timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+        // 事件驱动与独享校准快刷状态（独立节流，绝不影响常规全量刷新）
+        let mut last_solo_poll: Option<Instant> = None;
+        let mut baseline_db_mtime = super::native_token_stats::latest_local_db_mtime();
+        let mut pending_event_settle_at: Option<Instant> = None;
+        let mut last_event_refresh: Option<Instant> = None;
+
         loop {
             timer.tick().await;
+            let now = Instant::now();
+            let now_unix = chrono::Utc::now().timestamp();
+
+            // 1. 独享校准会话激活时：每 60 秒仅对校准目标账号执行一次轻量快刷，密集锁定干净斜率样本
+            let solo_ids = super::account_usage::any_active_solo_account_ids(now_unix);
+            if !solo_ids.is_empty() && last_solo_poll.is_none_or(|last| now.duration_since(last) >= Duration::from_secs(60)) {
+                last_solo_poll = Some(now);
+                for aid in solo_ids {
+                    let _ = crate::commands::refresh_single_account_quiet(&app, &aid).await;
+                }
+            }
+
+            // 2. 本机 SQLite 会话库产生新生成记录时：静默沉淀 12 秒后对当前活跃账号补打一次快照（90 秒冷却节流）
+            let cur_mtime = super::native_token_stats::latest_local_db_mtime();
+            if cur_mtime > baseline_db_mtime {
+                baseline_db_mtime = cur_mtime;
+                pending_event_settle_at = Some(now + Duration::from_secs(12));
+            }
+            if let Some(settle_deadline) = pending_event_settle_at {
+                if now >= settle_deadline {
+                    pending_event_settle_at = None;
+                    let cooled_down = last_event_refresh.is_none_or(|last| now.duration_since(last) >= Duration::from_secs(90));
+                    if cooled_down {
+                        if let Ok(Some(active_id)) = super::account::get_current_account_id() {
+                            last_event_refresh = Some(now);
+                            let _ = crate::commands::refresh_single_account_quiet(&app, &active_id).await;
+                        }
+                    }
+                }
+            }
+
+            // 3. 常规后台全账号定时轮询
             let Ok(config) = super::load_app_config() else { continue; };
             if !schedule.due(&config, Instant::now()) { continue; }
             if crate::commands::refresh_all_quotas_internal(Some(app.clone())).await.is_err() {

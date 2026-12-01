@@ -136,10 +136,15 @@ fn pool_windows(account: &DashboardEntry, now: i64, freshness_minutes: i32, fami
                     }
                     if owner != family { continue; }
                     if conflicts.contains(bucket.bucket_id.as_str()) { invalid = true; }
-                    let valid_reset = chrono::DateTime::parse_from_rfc3339(&bucket.reset_time)
-                        .is_ok_and(|time| time.timestamp() > now);
                     let Some(value) = bucket.remaining_fraction.filter(|value| value.is_finite() && (0.0..=1.0).contains(value)) else {
                         invalid = true; continue;
+                    };
+                    let trimmed_reset = bucket.reset_time.trim();
+                    let valid_reset = if trimmed_reset.is_empty() {
+                        value >= 1.0
+                    } else {
+                        chrono::DateTime::parse_from_rfc3339(trimmed_reset)
+                            .is_ok_and(|time| time.timestamp() > now)
                     };
                     if !valid_reset { invalid = true; continue; }
                     if let Some((previous, reset)) = rows.insert(&bucket.bucket_id, (value, &bucket.reset_time)) {
@@ -379,6 +384,19 @@ mod tests {
         account.quota.as_mut().unwrap().groups.as_mut().unwrap()[1].buckets[1].reset_time = "2020-01-01T00:00:00Z".into();
         let result = account_windows(&account, 1_790_000_000, 15);
         assert_eq!(result[0][0], None); assert_eq!(result[1][1], None);
+    }
+    #[test] fn full_unused_pool_allows_empty_reset_time_while_partial_or_invalid_fails_closed() {
+        let mut account = self::account();
+        let other = &mut account.quota.as_mut().unwrap().groups.as_mut().unwrap()[1].buckets;
+        for bucket in other.iter_mut() {
+            bucket.remaining_fraction = Some(1.0);
+            bucket.reset_time = String::new();
+        }
+        assert_eq!(account_windows(&account, 1_790_000_000, 15), [[Some(50.0), Some(100.0)], [Some(50.0), Some(100.0)]]);
+        let other = &mut account.quota.as_mut().unwrap().groups.as_mut().unwrap()[1].buckets;
+        other[0].remaining_fraction = Some(0.5);
+        other[1].reset_time = "invalid-reset".into();
+        assert_eq!(account_windows(&account, 1_790_000_000, 15), [[Some(50.0), None], [Some(50.0), None]]);
     }
     #[test] fn unavailable_accounts_and_stale_caches_are_excluded() {
         let mut account = account(); account.disabled = true;

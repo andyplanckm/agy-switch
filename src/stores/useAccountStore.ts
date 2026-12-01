@@ -28,6 +28,8 @@ interface AccountState {
     importFromCustomDb: (path: string) => Promise<accountService.AccountFileImportReport>;
     syncAccountFromDb: () => Promise<void>;
     updateAccountLabel: (accountId: string, label: string) => Promise<void>;
+    toggleAccountDisabled: (accountId: string) => Promise<boolean>;
+    setAccountsDisabled: (accountIds: string[], disabled: boolean) => Promise<void>;
 }
 
 export const useAccountStore = create<AccountState>((set, get) => ({
@@ -265,6 +267,34 @@ export const useAccountStore = create<AccountState>((set, get) => ({
             }));
         } catch (error) {
             console.error('[AccountStore] Update label failed:', error);
+            throw error;
+        }
+    },
+
+    toggleAccountDisabled: async (accountId: string) => {
+        try {
+            const nextDisabled = await accountService.toggleAccountDisabled(accountId);
+            set(state => ({
+                accounts: state.accounts.map(acc => acc.id === accountId ? { ...acc, disabled: nextDisabled } : acc),
+                currentAccount: state.currentAccount?.id === accountId ? { ...state.currentAccount, disabled: nextDisabled } : state.currentAccount,
+            }));
+            return nextDisabled;
+        } catch (error) {
+            console.error('[AccountStore] Toggle account disabled failed:', error);
+            throw error;
+        }
+    },
+
+    setAccountsDisabled: async (accountIds: string[], disabled: boolean) => {
+        try {
+            await accountService.setAccountsDisabled(accountIds, disabled);
+            const idSet = new Set(accountIds);
+            set(state => ({
+                accounts: state.accounts.map(acc => idSet.has(acc.id) ? { ...acc, disabled } : acc),
+                currentAccount: state.currentAccount && idSet.has(state.currentAccount.id) ? { ...state.currentAccount, disabled } : state.currentAccount,
+            }));
+        } catch (error) {
+            console.error('[AccountStore] Set accounts disabled failed:', error);
             throw error;
         }
     },

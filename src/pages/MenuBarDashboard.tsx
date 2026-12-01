@@ -12,6 +12,8 @@ import { DEFAULT_MENU_BAR_PREFERENCES, menuBarResetTimeDisplay, type MenuBarPref
 import logo from '../assets/logo.png';
 import { quotaTone } from '../utils/menuBarOverview';
 import { formatUsdWithRate, CurrencyMode } from '../utils/currency';
+import { maskEmail, formatAccountLabel, usePrivacyMode } from '../utils/privacy';
+import type { BucketValuation, QuotaValuationResponse } from '../utils/quotaValuation';
 
 interface Appearance { platform?: string; native_material: boolean; reduced_transparency: boolean; high_contrast: boolean; material_kind?: string }
 interface Usage { today: { input_tokens: number; output_tokens: number; cached_tokens: number; total_tokens: number; request_count: number }; estimated_usd: number | null; unpriced_models: number; pricing_stale: boolean; incomplete: boolean; performance?: { sample_count: number; first_text_seconds: number; body_tokens_per_second: number } | null }
@@ -55,9 +57,11 @@ export default function MenuBarDashboard() {
   const { i18n, t } = useTranslation();
   const zh = i18n.language.startsWith('zh');
   const config = useConfigStore(state => state.config);
+  const [privacyMode] = usePrivacyMode();
   const lowQuota = useMenuBarSwitchStatus();
   const [snapshot, setSnapshot] = useState<MenuBarSnapshot | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
+  const [valuationsMap, setValuationsMap] = useState<Record<string, BucketValuation[]>>({});
   const [appearance, setAppearance] = useState<Appearance | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -110,19 +114,29 @@ export default function MenuBarDashboard() {
     try { const next = await request<Usage>('get_menu_bar_usage'); if (mounted.current) setUsage(next); }
     catch { if (mounted.current) setUsage(null); }
   }, []);
+  const readValuations = useCallback(async () => {
+    try {
+      const res = await request<QuotaValuationResponse>('get_account_quota_valuations');
+      if (mounted.current && res?.accounts) {
+        const next: Record<string, BucketValuation[]> = {};
+        for (const acc of res.accounts) next[acc.account_id] = acc.buckets;
+        setValuationsMap(next);
+      }
+    } catch { /* non-blocking */ }
+  }, []);
   useEffect(() => {
     mounted.current = true;
     document.documentElement.classList.add('panel-window'); document.body.classList.add('panel-window');
-    void reload(); void readUsage();
+    void reload(); void readUsage(); void readValuations();
     if (!isTauri()) return;
     void readAppearance();
     const subscriptions = [
-      listen('menubar://opened', () => { void reload(); void readUsage(); void readAppearance(); }),
-      ...['menubar://data-updated', 'tray://account-switched', 'accounts://refreshed'].map(event => listen(event, () => void reload())),
+      listen('menubar://opened', () => { void reload(); void readUsage(); void readValuations(); void readAppearance(); }),
+      ...['menubar://data-updated', 'tray://account-switched', 'accounts://refreshed'].map(event => listen(event, () => { void reload(); void readValuations(); })),
       listen<Appearance>('menubar://appearance', event => setAppearance(event.payload)),
     ];
     return () => { mounted.current = false; generation.current++; void Promise.all(subscriptions).then(stops => stops.forEach(stop => stop())); };
-  }, [reload, readUsage, readAppearance]);
+  }, [reload, readUsage, readValuations, readAppearance]);
   useEffect(() => {
     const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') setNow(Date.now()); }, 30000);
     const key = (event: KeyboardEvent) => {
@@ -189,10 +203,11 @@ export default function MenuBarDashboard() {
         <div className="mb-accounts">{loading ? <div className="mb-empty"><Loader2 size={18} className="animate-spin" />{zh ? '正在读取' : 'Loading'}</div> : !accounts.length ? <div className="mb-empty">{error ? zh ? '暂无可读取的数据' : 'Data unavailable' : zh ? '添加账号后显示额度' : 'Add accounts to see quotas'}<button onClick={() => openPage('accounts')}>{zh ? '管理账号' : 'Manage accounts'}</button></div> : visible.map(view => {
           const account = view.account; const selected = account.id === snapshot?.current_account_id;
           const current = selected && snapshot?.current_identity_source === 'running_app';
-          const label = account.custom_label || account.name || account.email.split('@')[0];
+          const displayEmail = maskEmail(account.email, privacyMode);
+          const label = formatAccountLabel(account, privacyMode);
           return <article className={'mb-account-row ' + (families.length === 2 ? 'has-families ' : '') + (preferences.show_weekly && preferences.display_scope !== 'other' && view.argonReported ? 'has-argon ' : '') + (current ? 'current ' : selected ? 'selected ' : '') + (account.disabled ? 'disabled ' : '') + (resetTimeDisplay === 'hover' ? 'hover-resets' : resetTimeDisplay === 'always' ? 'always-resets' : '')} key={account.id}>
-            <div className="mb-account-identity"><div className="mb-account-label"><span className="mb-account-name"><span>{preferences.label_style === 'label_then_email' && account.custom_label ? account.custom_label : account.email}</span>{view.argonReported && !account.disabled && <i className="mb-argon-dot" role="img" aria-label={zh ? '可使用 Gemini 4 Argon' : 'Gemini 4 Argon available'} title={zh ? '可使用 Gemini 4 Argon' : 'Gemini 4 Argon available'} />}</span>{families.length === 1 && <small>{preferences.label_style === 'email_only' ? '' : preferences.label_style === 'label_then_email' && account.custom_label ? account.email : account.custom_label ? account.custom_label : ''}</small>}</div><button className="mb-account-switch" aria-label={(zh ? '切换到 ' : 'Switch to ') + label} title={account.disabled ? zh ? '禁用' : 'Disabled' : selected ? snapshot?.current_identity_source === 'running_app' ? zh ? '运行中的 App 已确认' : 'Verified running app' : zh ? 'Tools 保存的账号' : 'Saved Tools account' : zh ? '切换并重新打开 App' : 'Switch and reopen app'} disabled={current || busy || !view.switchable || lowQuota.readError} onClick={() => void switchAccount(account.id)}>{switching === account.id ? <Loader2 size={12} className="animate-spin" /> : account.disabled ? <Ban size={12} /> : current ? <CheckCircle2 size={12} /> : <ArrowLeftRight size={12} />}{account.disabled ? zh ? '禁用' : 'Disabled' : current ? t('tray.current') : selected ? t('tray.saved') : zh ? '切换' : 'Switch'}</button></div>
-            <>{families.length === 2 && <div className="mb-account-families"><span>Gemini</span><span>Claude / GPT</span></div>}<div className="mb-account-quotas">{periods.map(window => <div className="mb-account-window" key={window}>{families.map(family => { const quota = view.windows[window][family]; const remaining = account.disabled ? 0 : quota.remaining; const reset = account.disabled ? reasonName('disabled') : quota.resets.length > 1 ? zh ? '多组' : 'Multiple' : quota.resets.length ? resetLabel(quota.resets[0]).replace(zh ? ' 后重置' : 'Reset: ', '') : reasonName(quota.reason) || (zh ? '未报告' : 'Unknown'); return <div className={'mb-mini ' + family} key={family}><span className="mb-period" title={(family === 'gemini' ? 'Gemini' : 'Claude / GPT') + ' · ' + windowName(window)}>{windowName(window)}</span><Meter preferences={preferences} disabled={account.disabled} value={remaining} label={label + ' ' + (family === 'gemini' ? 'Gemini' : 'Claude / GPT') + ' ' + windowName(window)} />{resetTimeDisplay !== 'hidden' && <span className="mb-reset-label"><Clock3 size={9} /><span>{reset}</span></span>}<strong>{quotaDisplay(remaining)}</strong></div>; })}</div>)}</div></>
+            <div className="mb-account-identity"><div className="mb-account-label"><span className="mb-account-name"><span>{preferences.label_style === 'label_then_email' && account.custom_label ? account.custom_label : displayEmail}</span>{view.argonReported && !account.disabled && <i className="mb-argon-dot" role="img" aria-label={zh ? '可使用 Gemini 4 Argon' : 'Gemini 4 Argon available'} title={zh ? '可使用 Gemini 4 Argon' : 'Gemini 4 Argon available'} />}</span>{families.length === 1 && <small>{preferences.label_style === 'email_only' ? '' : preferences.label_style === 'label_then_email' && account.custom_label ? displayEmail : account.custom_label ? account.custom_label : ''}</small>}</div><button className="mb-account-switch" aria-label={(zh ? '切换到 ' : 'Switch to ') + label} title={account.disabled ? zh ? '禁用' : 'Disabled' : selected ? snapshot?.current_identity_source === 'running_app' ? zh ? '运行中的 App 已确认' : 'Verified running app' : zh ? 'Tools 保存的账号' : 'Saved Tools account' : zh ? '切换并重新打开 App' : 'Switch and reopen app'} disabled={current || busy || !view.switchable || lowQuota.readError} onClick={() => void switchAccount(account.id)}>{switching === account.id ? <Loader2 size={12} className="animate-spin" /> : account.disabled ? <Ban size={12} /> : current ? <CheckCircle2 size={12} /> : <ArrowLeftRight size={12} />}{account.disabled ? zh ? '禁用' : 'Disabled' : current ? t('tray.current') : selected ? t('tray.saved') : zh ? '切换' : 'Switch'}</button></div>
+            <>{families.length === 2 && <div className="mb-account-families"><span>Gemini</span><span>Claude / GPT</span></div>}<div className="mb-account-quotas">{periods.map(window => <div className="mb-account-window" key={window}>{families.map(family => { const quota = view.windows[window][family]; const remaining = account.disabled ? 0 : quota.remaining; const reset = account.disabled ? reasonName('disabled') : quota.resets.length > 1 ? zh ? '多组' : 'Multiple' : quota.resets.length ? resetLabel(quota.resets[0]).replace(zh ? ' 后重置' : 'Reset: ', '') : reasonName(quota.reason) || (zh ? '未报告' : 'Unknown'); const bucketVal = valuationsMap[account.id]?.find(b => (family === 'gemini' ? b.pool === 'gemini' : b.pool === 'third_party') && (window === 'weekly' ? b.window.toLowerCase().includes('week') : !b.window.toLowerCase().includes('week'))); const splitAttr = bucketVal?.attribution; const splitTip = splitAttr && splitAttr.local_used_fraction != null && splitAttr.external_used_fraction != null && (splitAttr.local_used_fraction > 0 || splitAttr.external_used_fraction > 0) ? `${zh ? '本机' : 'Me'} ${(splitAttr.local_used_fraction * 100).toFixed(1)}% | ${zh ? '他人' : 'Others'} ${(splitAttr.external_used_fraction * 100).toFixed(1)}%` : undefined; return <div className={'mb-mini ' + family} key={family} title={splitTip}><span className="mb-period" title={(family === 'gemini' ? 'Gemini' : 'Claude / GPT') + ' · ' + windowName(window)}>{windowName(window)}</span><Meter preferences={preferences} disabled={account.disabled} value={remaining} label={label + ' ' + (family === 'gemini' ? 'Gemini' : 'Claude / GPT') + ' ' + windowName(window)} />{resetTimeDisplay !== 'hidden' && <span className="mb-reset-label"><Clock3 size={9} /><span>{reset}</span></span>}<strong>{quotaDisplay(remaining)}</strong></div>; })}</div>)}</div></>
             {preferences.show_weekly && preferences.display_scope !== 'other' && view.argonReported && <div className="mb-argon" title="Gemini 4 Argon">
               <span>Argon · {windowName('weekly')}</span>
               <Meter preferences={preferences} disabled={account.disabled} value={account.disabled ? 0 : view.argonWeekly.remaining} label={label + ' Gemini 4 Argon ' + windowName('weekly')} />

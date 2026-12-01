@@ -5,9 +5,9 @@ test.beforeEach(async ({ page }, info) => {
   await page.addInitScript(setupSettingsFixture, { failLoad: failure === 'general', failLowQuotaLoad: failure === 'low-quota' });
   await page.goto('/settings'); await expect(page.getByRole('tab', { name: '常规偏好', exact: true })).toHaveAttribute('aria-selected', 'true');
 });
-test('four retained panels preserve fields and include experimental settings', async ({ page }) => {
-  expect(await page.getByRole('tab').allTextContents()).toEqual(['常规偏好', '配额与模型', '智能切换策略', '实验功能']);
-  for (const name of ['配额与模型', '智能切换策略', '常规偏好']) {
+test('five retained panels preserve fields and include warmup and experimental settings', async ({ page }) => {
+  expect(await page.getByRole('tab').allTextContents()).toEqual(['常规偏好', '配额与模型', '智能切换策略', '每周预热', '实验功能']);
+  for (const name of ['配额与模型', '智能切换策略', '每周预热', '常规偏好']) {
     await page.getByRole('tab', { name, exact: true }).click(); await expect(page.getByRole('tabpanel')).toHaveCount(1); await expect(page.getByRole('tabpanel', { name, exact: true })).toBeVisible();
   }
   await expect(page.getByText('/synthetic/antigravity-tools', { exact: true })).toBeVisible();
@@ -94,7 +94,7 @@ test('keyboard navigation wraps and mounted hidden panels stay outside the tab o
   await page.getByRole('tab').first().focus(); await page.keyboard.press('ArrowLeft'); await expect(page.locator('#settings-tab-experimental')).toBeFocused(); await page.keyboard.press('Home'); await expect(page.locator('#settings-tab-general')).toBeFocused();
   await page.keyboard.press('Tab'); await expect(page.getByRole('tabpanel')).toBeFocused();
   for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); expect(await page.evaluate(() => document.activeElement?.closest('[role="tabpanel"][hidden]') === null)).toBe(true); }
-  await expect(page.locator('[role="tabpanel"][hidden]')).toHaveCount(3);
+  await expect(page.locator('[role="tabpanel"][hidden]')).toHaveCount(4);
 });
 test('desktop preferences survive navigation and ordinary appearance saves', async ({ page }) => {
   const login = page.locator('#desktop-launch_at_login'); const dock = page.locator('#desktop-hide_dock_icon');
@@ -119,7 +119,7 @@ test('all categories and controls fit short bilingual windows; scrollers reset o
     await page.locator('#settings-tab-general').click(); await page.getByRole('button', { name: language === 'en' ? 'English' : '简体中文', exact: true }).click();
     for (const width of [760, 420]) {
       await page.setViewportSize({ width, height: 520 });
-      for (const id of ['general', 'quota', 'autoSwitch']) {
+      for (const id of ['general', 'quota', 'autoSwitch', 'warmup']) {
         await page.locator('#settings-tab-' + id).click(); const panel = page.locator('#settings-panel-' + id); await expect(panel).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         expect(await panel.locator('input,select,button').evaluateAll(fields => fields.filter(f => (f as HTMLElement).offsetWidth > 2).every(f => { const r=f.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+1; }))).toBe(true);
@@ -154,4 +154,24 @@ test('language-change confirmation uses the selected language', async ({ page })
     await page.getByRole('button', { name: 'English', exact: true }).click();
     await expect(page.getByText('Settings saved', { exact: true })).toBeVisible();
     await expect(page.getByText('设置已保存', { exact: true })).toHaveCount(0);
+});
+
+test('weekly warmup selects eligible accounts, runs immediately, and masks emails in privacy mode', async ({ page }) => {
+    await page.evaluate(() => {
+        localStorage.setItem('accounts_privacy_mode', 'true');
+        window.dispatchEvent(new CustomEvent('agy-privacy-mode-change'));
+    });
+    await page.locator('#settings-tab-warmup').click();
+    const panel = page.getByTestId('weekly-warmup-settings');
+    await expect(panel.getByText('pr****ry@example.invalid', { exact: true })).toBeVisible();
+    await expect(panel.getByText('primary@example.invalid')).toHaveCount(0);
+    await panel.getByRole('button', { name: '全选可用', exact: true }).click();
+    await expect(panel.getByText('已选 4 个', { exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: '立即预热', exact: true }).click();
+    await expect(panel.getByText('本轮已尝试 8 次：已接受 8，已确认新周期 8。')).toBeVisible();
+    const table = panel.locator('table');
+    await expect(table.getByText('请求已接受').first()).toBeVisible();
+    await expect(table.getByText('已观察到周周期启动或额度消耗').first()).toBeVisible();
+    await expect(table.getByText('pr****ry@example.invalid').first()).toBeVisible();
+    await expect(table.getByText('primary@example.invalid')).toHaveCount(0);
 });

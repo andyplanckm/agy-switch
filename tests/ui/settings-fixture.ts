@@ -25,6 +25,13 @@ export function setupSettingsFixture(options: { theme?: string; language?: strin
     let pendingGeneral: { resolve: Function; config: any } | null = null;
     let experiments = { available: true, version: '2.21.1', translation_enabled: false, translated: 0, state: 'connected' };
     let pendingExperiment: { resolve: Function; action: () => any } | null = null;
+    let warmupConfig: { enabled: boolean; account_ids: string[]; groups: ('claude' | 'gemini' | 'argon')[]; models: Record<string, string> } = {
+        enabled: false, account_ids: [], groups: ['claude', 'gemini', 'argon'], models: {},
+    };
+    const warmupFractions: Record<string, Record<'claude' | 'gemini' | 'argon', number>> = Object.fromEntries(
+        accounts.map(account => [account.id, { claude: 1.0, gemini: 1.0, argon: 0.5 }])
+    );
+    const warmupHistory: any[] = [];
     const calls: { command: string; args: any }[] = [];
     const copy = (value: any) => JSON.parse(JSON.stringify(value));
     w.__settingsFixture = { calls, holdAutoSave: false, holdDashboardSave: false, holdGeneralSave: false, holdExperimentSave: false, failExperimentSave: false, failLoad: Boolean(options.failLoad), failLowQuotaLoad: Boolean(options.failLowQuotaLoad), lowQuota: () => copy(lowQuota),
@@ -87,6 +94,58 @@ export function setupSettingsFixture(options: { theme?: string; language?: strin
             if (command === 'get_desktop_settings') return copy(desktop);
             if (command === 'set_desktop_preferences') { desktop = { ...desktop, ...args.patch }; general.desktop = { launch_at_login: desktop.launch_at_login, hide_dock_icon: desktop.hide_dock_icon, start_minimized: desktop.start_minimized }; return copy(desktop); }
             if (command === 'set_menu_bar_preferences') { general.menu_bar = { ...general.menu_bar, ...args.patch, ...(args.quotaScope ? { quota_scope: args.quotaScope } : {}) }; return copy(general.menu_bar); }
+            if (command === 'get_api_pricing') return {
+                parser_revision: 1, prices: [], fetched_at: 1800000000, stale: false, source: 'synthetic', warning: null,
+                sync_config: { auto_sync_enabled: true, include_common_models: true, selected_models: [], deleted_models: [] },
+            };
+            if (command === 'get_weekly_warmup_snapshot') return {
+                config: copy(warmupConfig),
+                busy: false,
+                accounts: accounts.map(account => ({
+                    id: account.id, label: account.email, email: account.email, unavailable: false,
+                    resets: { claude: 1800000000, gemini: 1800000000, argon: 1800000000 },
+                    fractions: copy(warmupFractions[account.id]),
+                })),
+                models: [
+                    { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', group: 'claude' },
+                    { id: 'gemini-3.8-flash-low', label: 'Gemini 3.8 Flash (Low)', group: 'gemini' },
+                    { id: 'gemini-4-argon', label: 'Gemini 4 Argon', group: 'argon' },
+                ],
+                history: copy(warmupHistory),
+                cooldown_until: null,
+            };
+            if (command === 'set_weekly_warmup_config') {
+                const next = copy(args.config || {});
+                next.models = Object.fromEntries(Object.entries(next.models || {}).filter(([, value]) => String(value || '').trim().length > 0));
+                if (next.enabled && (!next.account_ids?.length || !next.groups?.length)) throw 'warmup_select_accounts_groups';
+                warmupConfig = next;
+                return copy(warmupConfig);
+            }
+            if (command === 'run_weekly_warmup_now') {
+                if (!warmupConfig.enabled) throw 'warmup_disabled';
+                let attempted = 0, accepted = 0, confirmed = 0, skipped_used = 0;
+                for (const accountId of warmupConfig.account_ids) {
+                    for (const group of warmupConfig.groups) {
+                        const frac = warmupFractions[accountId]?.[group];
+                        if (frac < 1.0) { skipped_used++; continue; }
+                        attempted++; accepted++; confirmed++;
+                        warmupFractions[accountId][group] = 0.99;
+                        warmupHistory.unshift({
+                            id: `rec-${warmupHistory.length + 1}`,
+                            account_id: accountId,
+                            group,
+                            model: warmupConfig.models?.[group] || (group === 'claude' ? 'claude-sonnet-4-6' : group === 'gemini' ? 'gemini-3.8-flash-low' : 'gemini-4-argon'),
+                            cycle_end: 1800604800,
+                            started_at: 1800000100 + warmupHistory.length,
+                            finished_at: 1800000102 + warmupHistory.length,
+                            status: 'accepted',
+                            detail: 'period_observed',
+                            reset_confirmed: true,
+                        });
+                    }
+                }
+                return { attempted, accepted, confirmed, rejected: 0, unknown: 0, skipped_used, skipped_claimed: 0, skipped_unavailable: 0, quota_refresh_failed: 0 };
+            }
             if (command === 'set_window_theme' || command === 'set_window_language') return null;
             if (command === 'main_window_ready') return null;
             if (command === 'plugin:event|listen') { (listeners[args.event] ||= []).push(args.handler); return callback++; }

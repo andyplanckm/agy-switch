@@ -9,6 +9,7 @@ interface PaginationProps {
     itemsPerPage: number;
     onPageSizeChange?: (pageSize: number) => void;  // 新增:分页大小变更回调
     pageSizeOptions?: number[];  // 新增:可选的分页大小选项
+    alwaysShow?: boolean;
 }
 
 function Pagination({
@@ -18,11 +19,12 @@ function Pagination({
     totalItems,
     itemsPerPage,
     onPageSizeChange,
-    pageSizeOptions = [10, 20, 50, 100]
+    pageSizeOptions = [10, 20, 50, 100],
+    alwaysShow = false
 }: PaginationProps) {
     const { t } = useTranslation();
 
-    if (totalPages <= 1 && !onPageSizeChange) return null;
+    if (totalPages <= 1 && !onPageSizeChange && !alwaysShow) return null;
 
     // 计算显示的页码范围 (最多显示 5 个页码)
     let startPage = Math.max(1, currentPage - 2);

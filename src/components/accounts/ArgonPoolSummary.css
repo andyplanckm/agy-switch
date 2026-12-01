@@ -1,0 +1,151 @@
+.argon-pool-summary {flex:none;min-width:0;width:100%;max-width:100%;padding:8px 16px 7px;border:1px solid #e4eaf3;border-radius:13px;background:#fff;color:#344862;box-shadow:0 2px 8px #2b416306}
+.argon-pool-heading {display:flex;align-items:center;gap:10px;min-width:0;line-height:18px}
+.argon-pool-heading h2 {display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.argon-pool-heading h2 svg {color:#7597c4}
+.argon-pool-coverage {font-size:11.5px;color:#8292a8;white-space:nowrap}
+
+.argon-pool-recovery-pill {display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:9999px;background:#fff8eb;border:1px solid #fed7aa;color:#b45309;font-size:11px;line-height:16px;cursor:pointer;white-space:nowrap;transition:all .15s ease}
+.argon-pool-recovery-pill:hover {background:#fef3c7;border-color:#fbd38d}
+.argon-recovery-icon {color:#d97706}
+.argon-recovery-time {font-weight:500;font-variant-numeric:tabular-nums;color:#92400e}
+.argon-recovery-gain {font-weight:600;font-size:10px;color:#16a34a}
+.argon-recovery-arrow {color:#94a3b8;font-size:9px}
+.argon-recovery-target {font-weight:700;color:#1e3a5f}
+
+.argon-pool-total {margin-left:auto;display:flex;align-items:baseline;gap:6px;white-space:nowrap}
+.argon-pool-total>span {font-size:11px;color:#7488a3}
+.argon-pool-total>strong {font-size:16px;line-height:17px;font-variant-numeric:tabular-nums;color:#284561;font-weight:650}
+.argon-pool-bar-button {display:block;width:100%;margin-top:5px;border-radius:9999px;outline-offset:4px}
+.argon-pool-bar-button:focus-visible,.argon-pool-details-button:focus-visible,.argon-pool-recovery-pill:focus-visible {outline:2px solid #6497ec}
+.argon-pool-track {display:flex;width:100%;height:6px;gap:0;border-radius:9999px;overflow:hidden;background:#edf1f6}
+.argon-pool-segment {display:block;position:relative;flex:none;min-width:0;height:100%;overflow:hidden;background:#edf1f6}
+.argon-pool-segment:not(:first-child)::before {content:'';position:absolute;left:0;top:0;width:2px;height:100%;background:#fff;z-index:1;pointer-events:none}
+.argon-pool-segment>i {display:block;height:100%;background:var(--argon-account-color,#6aa7df)}
+.argon-pool-used {flex:1;min-width:0;height:100%}
+.argon-pool-segment.is-unknown {background:repeating-linear-gradient(120deg,#e5ebf3,#e5ebf3 3px,#f5f7fa 3px,#f5f7fa 6px)}
+.argon-pool-caption {display:flex;align-items:center;gap:10px;min-width:0;font-size:11px;line-height:16px;margin-top:5px;min-height:16px}
+.argon-pool-legend {display:flex;align-items:center;gap:14px;min-width:0;flex:1;overflow:hidden}
+.argon-pool-legend-item {display:inline-flex;align-items:center;gap:4px;flex:none;max-width:210px;color:#7185a1;white-space:nowrap}
+.argon-pool-legend-item>i {width:6px;height:6px;border-radius:50%;flex:none}
+.argon-pool-legend-item>span {overflow:hidden;text-overflow:ellipsis}
+.argon-pool-legend-item>b {font-weight:500;font-variant-numeric:tabular-nums;color:#506a89}
+.argon-pool-legend-item.is-unknown>b {color:#94a0b2}
+.argon-pool-note {color:#8491a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34%}
+.argon-pool-details-button {display:inline-flex;align-items:center;gap:3px;white-space:nowrap;flex:none;color:#6384b1;font-size:11px;border-radius:3px;outline-offset:3px}
+.argon-pool-details-button:disabled {opacity:.5}
+
+.argon-pool-overlay {position:fixed;inset:0;z-index:350;display:flex;align-items:center;justify-content:center;padding:45px 18px 24px;background:#182d4955;backdrop-filter:blur(4px)}
+.argon-pool-dialog {background:#fff;color:#344862;outline:none;max-width:690px;width:100%;max-height:86vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid #e5ebf4;border-radius:17px;box-shadow:0 20px 90px #10234033}
+.argon-pool-dialog>header {padding:18px 22px 12px;display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.argon-pool-dialog h2 {font-size:18px;font-weight:650;color:#24354e}
+.argon-pool-dialog>header p {font-size:11px;line-height:1.65;color:#7c8da7;margin-top:6px}
+.argon-pool-dialog>header>button {flex:none;color:#8495ae;padding:4px;border-radius:5px}
+.argon-pool-dialog-total {display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 22px;padding:10px 0;border-top:1px solid #edf1f6;border-bottom:1px solid #edf1f6;font-size:12px;color:#7b8da7}
+.argon-pool-dialog-total>strong {font-weight:600;color:#416386}
+
+.argon-pool-dialog-scrollable {padding:14px 22px;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:12px}
+
+.argon-pool-recommend-card {background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:4px}
+.argon-pool-recommend-badge {display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:650;color:#d97706}
+.argon-pool-recommend-content {display:flex;flex-direction:column;gap:2px}
+.argon-pool-recommend-account {font-size:13px;font-weight:700;color:#92400e}
+.argon-pool-recommend-text {font-size:11px;line-height:1.5;color:#78350f;opacity:.95}
+
+.argon-pool-forecast-section {background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.argon-pool-forecast-header {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.argon-pool-forecast-title {display:flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:#1e293b}
+.argon-pool-forecast-title svg {color:#3b82f6}
+.argon-pool-forecast-full {font-size:11px;color:#64748b;font-weight:500}
+
+.argon-pool-timeline {display:flex;flex-direction:column;gap:8px;position:relative;padding-left:2px}
+.argon-timeline-item {display:flex;align-items:flex-start;gap:10px;position:relative}
+.argon-timeline-left {position:relative;display:flex;flex-direction:column;align-items:center;width:12px;flex:none;align-self:stretch}
+.argon-timeline-node {width:8px;height:8px;border-radius:50%;background:#3b82f6;margin-top:5px;box-shadow:0 0 0 2px #dbeafe;z-index:1}
+.argon-timeline-connector {position:absolute;top:13px;bottom:-8px;width:2px;background:#cbd5e1}
+.argon-timeline-info {flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.argon-timeline-row {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px}
+.argon-timeline-countdown {display:inline-flex;align-items:center;gap:4px;font-weight:600;color:#0284c7;white-space:nowrap}
+.argon-timeline-account-label {color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.argon-timeline-shift {display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.argon-shift-before {color:#64748b;font-size:10px}
+.argon-shift-gain {color:#16a34a;font-weight:600;font-size:11px}
+.argon-shift-arrow {color:#94a3b8;font-size:9px}
+.argon-shift-after {color:#0f172a;font-size:12px;font-weight:700}
+.argon-timeline-bar-track {position:relative;width:100%;height:5px;background:#e2e8f0;border-radius:3px;overflow:hidden}
+.argon-timeline-bar-base {position:absolute;left:0;top:0;height:100%;background:#94a3b8;border-radius:3px 0 0 3px}
+.argon-timeline-bar-gain {position:absolute;top:0;height:100%;background:#22c55e;border-radius:0 3px 3px 0}
+
+.argon-pool-account-list {overflow-y:auto;max-height:240px;min-height:0;padding:0}
+.argon-pool-account-list article {display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f0f3f7}
+.argon-pool-account-list article:last-child {border-bottom:0}
+.argon-pool-account-color {width:8px;height:8px;border-radius:50%;flex:none}
+.argon-pool-account-copy {min-width:0;flex:1}
+.argon-pool-account-name-row {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.argon-pool-account-copy h3 {font-size:13px;font-weight:600;overflow-wrap:anywhere;margin:0}
+.argon-burn-tag {display:inline-flex;align-items:center;gap:3px;background:#ffedd5;color:#c2410c;border:1px solid #fed7aa;border-radius:4px;font-size:10px;font-weight:600;padding:0 5px;line-height:16px}
+.argon-pool-account-copy>p {font-size:11px;color:#8292a9;margin-top:3px;line-height:1.5}
+.argon-pool-account-metrics {display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.argon-pool-account-list article strong {font-size:15px;font-weight:600;color:#416386;font-variant-numeric:tabular-nums;white-space:nowrap}
+.argon-pool-account-reset-countdown {display:inline-flex;align-items:center;gap:3px;font-size:10px;color:#64748b;font-variant-numeric:tabular-nums}
+.argon-pool-missing {font-size:12px;color:#8794a8;padding:14px 0}
+.argon-pool-dialog>footer {padding:10px 22px 15px;border-top:1px solid #edf1f6;font-size:11px;color:#8898ae;line-height:1.6}
+
+.dark .argon-pool-summary,.dark .argon-pool-dialog {background:#1d2533;border-color:#354156;color:#d4deed}
+.dark .argon-pool-recovery-pill {background:#2b2318;border-color:#5c4323;color:#fbbf24}
+.dark .argon-pool-recovery-pill:hover {background:#382d1f;border-color:#78582d}
+.dark .argon-recovery-time {color:#fde68a}
+.dark .argon-recovery-gain {color:#4ade80}
+.dark .argon-recovery-target {color:#e2e8f0}
+.dark .argon-pool-recommend-card {background:#252016;border-color:#4d3e20}
+.dark .argon-pool-recommend-account {color:#fcd34d}
+.dark .argon-pool-recommend-text {color:#fde68a;opacity:.85}
+.dark .argon-pool-forecast-section {background:#18202d;border-color:#2e3a4d}
+.dark .argon-pool-forecast-title {color:#e2e8f0}
+.dark .argon-pool-forecast-full {color:#94a3b8}
+.dark .argon-timeline-node {box-shadow:0 0 0 2px #1e3a5f}
+.dark .argon-timeline-connector {background:#334155}
+.dark .argon-timeline-account-label {color:#94a3b8}
+.dark .argon-shift-after {color:#f1f5f9}
+.dark .argon-timeline-bar-track {background:#334155}
+.dark .argon-burn-tag {background:#382414;color:#fb923c;border-color:#6c3f1c}
+.dark .argon-pool-account-reset-countdown {color:#94a3b8}
+.dark .argon-pool-total>strong,.dark .argon-pool-dialog h2,.dark .argon-pool-dialog-total>strong,.dark .argon-pool-account-list article strong {color:#d4deed}
+.dark .argon-pool-track,.dark .argon-pool-segment {background:#364256}
+.dark .argon-pool-segment:not(:first-child)::before {background:#1d2533}
+.dark .argon-pool-segment.is-unknown {background:repeating-linear-gradient(120deg,#364256,#364256 3px,#273346 3px,#273346 6px)}
+.dark .argon-pool-legend-item>b {color:#a2b8d7}
+.dark .argon-pool-dialog-total,.dark .argon-pool-account-list article,.dark .argon-pool-dialog>footer {border-color:#354156}
+
+@media(max-width:900px) {
+    .argon-pool-legend-item:nth-child(n+3) {display:none}
+    .argon-pool-coverage {display:none}
+}
+@media(max-width:680px) {
+    .argon-recovery-arrow,.argon-recovery-target {display:none}
+}
+@media(max-width:520px) {
+    .argon-pool-summary {padding-left:10px;padding-right:10px}
+    .argon-pool-heading {gap:6px}
+    .argon-pool-heading h2 {font-size:11px}
+    .argon-pool-recovery-pill {display:none}
+    .argon-pool-total {gap:5px}
+    .argon-pool-total>strong {font-size:15px}
+    .argon-pool-caption {gap:8px}
+    .argon-pool-note {display:none}
+    .argon-pool-legend-item {max-width:90px}
+}
+
+/* Token-weighted pool */
+.argon-pool-token-badge {display:inline-flex;align-items:center;margin-left:4px;padding:0 6px;border-radius:9999px;background:#eef3fb;color:#5b7aa6;font-size:10px;line-height:16px;white-space:nowrap}
+.argon-pool-token-total {font-size:10px;color:#8292a8;font-variant-numeric:tabular-nums;white-space:nowrap}
+.argon-pool-tier {display:inline-flex;align-items:center;border-radius:4px;font-size:9px;font-weight:700;letter-spacing:.04em;padding:0 5px;line-height:15px;border:1px solid transparent}
+.argon-pool-tier.is-ultra {background:#f3e8ff;color:#7e22ce;border-color:#e9d5ff}
+.argon-pool-tier.is-pro {background:#e0f2fe;color:#0369a1;border-color:#bae6fd}
+.argon-pool-weight {display:inline-flex;align-items:center;font-size:10px;color:#64748b;font-variant-numeric:tabular-nums;white-space:nowrap}
+.argon-pool-account-tokens {font-size:10px;color:#64748b;font-variant-numeric:tabular-nums;white-space:nowrap}
+.argon-shift-tokens {color:#16a34a;font-size:10px;font-variant-numeric:tabular-nums}
+.dark .argon-pool-token-badge {background:#263247;color:#9db8de}
+.dark .argon-pool-token-total,.dark .argon-pool-account-tokens,.dark .argon-pool-weight {color:#94a3b8}
+.dark .argon-pool-tier.is-ultra {background:#2e1f45;color:#d8b4fe;border-color:#4c3270}
+.dark .argon-pool-tier.is-pro {background:#16293a;color:#7dd3fc;border-color:#25455f}
+.dark .argon-shift-tokens {color:#4ade80}

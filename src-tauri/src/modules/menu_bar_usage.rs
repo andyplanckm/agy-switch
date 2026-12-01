@@ -60,32 +60,48 @@ pub fn project(summary: &LocalTokenUsageSummary, pricing: Option<&ApiPricingSnap
 
 pub(crate) fn pricing_keys(model: &str) -> (String, Option<String>) {
     // Keep this policy aligned with src/utils/modelPricing.ts.
+    fn is_alias_suffix(suffix: &[&str]) -> bool {
+        let distinct_variant = suffix.iter().any(|token| ["lite", "image", "vision", "audio", "tts", "live", "embedding", "embeddings", "robotics", "native"].contains(token));
+        if distinct_variant {
+            return false;
+        }
+        let mut experimental = false;
+        suffix.iter().all(|token| {
+            if ["exp", "experimental", "preview", "test"].contains(token) { experimental = true; }
+            experimental || (token.len() == 1 && token.as_bytes()[0].is_ascii_lowercase())
+                || ["high", "medium", "low", "minimal", "thinking", "tiered", "xhigh", "extra", "orchestrator"].contains(token)
+        })
+    }
+
     let model = model.to_ascii_lowercase();
     let model = model.strip_suffix("-n").unwrap_or(&model);
     static TOKENS: OnceLock<regex::Regex> = OnceLock::new();
     static GEMINI: OnceLock<regex::Regex> = OnceLock::new();
+    static ORCHESTRATOR: OnceLock<regex::Regex> = OnceLock::new();
     let exact = TOKENS.get_or_init(|| regex::Regex::new(r"[a-z]+|[0-9]+").unwrap())
         .find_iter(model).map(|token| token.as_str()).collect::<Vec<_>>().join("-");
-    let pattern = GEMINI.get_or_init(|| regex::Regex::new(r"^gemini-([0-9]+(?:-[0-9]+)*)-(flash(?:-lite)?|pro|argon|carbon|hydrogen)(?:-(.*))?$").unwrap());
+    let pattern = GEMINI.get_or_init(|| regex::Regex::new(r"^gemini-([0-9]+(?:-[0-9]+)*)-(flash(?:-lite)?|pro|argon|hydrogen|carbon|neon)(?:-(.*))?$").unwrap());
     if let Some(gemini) = pattern.captures(&exact) {
         let suffix: Vec<_> = gemini.get(3).map(|value| value.as_str().split('-').collect()).unwrap_or_default();
-        let distinct_variant = suffix.iter().any(|token| ["lite", "image", "vision", "audio", "tts", "live", "embedding", "embeddings", "robotics", "native"].contains(token));
-        let mut experimental = false;
-        let alias = !distinct_variant && suffix.iter().all(|token| {
-            if ["exp", "experimental", "preview", "test"].contains(token) { experimental = true; }
-            experimental || (token.len() == 1 && token.as_bytes()[0].is_ascii_lowercase())
-                || ["high", "medium", "low", "minimal", "thinking", "tiered", "xhigh", "extra"].contains(token)
-        });
-        let base = alias.then(|| format!("gemini-{}-{}", &gemini[1], &gemini[2]));
+        let base = is_alias_suffix(&suffix).then(|| format!("gemini-{}-{}", &gemini[1], &gemini[2]));
+        return (exact, base);
+    }
+    let orch_pattern = ORCHESTRATOR.get_or_init(|| regex::Regex::new(r"^orchestrator-(?:gemini-([0-9]+(?:-[0-9]+)*)-)?(argon|hydrogen|carbon|neon)(?:-(.*))?$").unwrap());
+    if let Some(orch) = orch_pattern.captures(&exact) {
+        let suffix: Vec<_> = orch.get(3).map(|value| value.as_str().split('-').collect()).unwrap_or_default();
+        let version = orch.get(1).map_or("4", |value| value.as_str());
+        let base = is_alias_suffix(&suffix).then(|| format!("gemini-{}-{}", version, &orch[2]));
         return (exact, base);
     }
     let name: String = model.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     // Effort tiers and thinking use the same model's token rates. Keep the
     // version digits so fast, experimental or neighbouring models never merge.
-    for suffix in ["thinking", "xhigh", "high", "medium", "low"] {
+    for suffix in ["thinking", "xhigh", "extralow", "high", "medium", "low", "minimal"] {
         if let Some(base) = name.strip_suffix(suffix) {
-            if ["claudeopus", "claudesonnet", "claudehaiku"].iter().any(|prefix|
-                base.strip_prefix(prefix).is_some_and(|version| !version.is_empty() && version.chars().all(|c| c.is_ascii_digit()))) {
+            if ["claudeopus", "claudesonnet", "claudehaiku", "claudefable", "claudemythos"].iter().any(|prefix|
+                base.strip_prefix(prefix).is_some_and(|version| !version.is_empty() && version.chars().all(|c| c.is_ascii_digit())))
+                || base.strip_prefix("gptoss").and_then(|v| v.strip_suffix('b')).is_some_and(|digits| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
+            {
                 return (base.to_string(), None);
             }
         }
@@ -126,7 +142,7 @@ pub(crate) fn estimate(models: &[LocalTokenModel], prices: &[ApiPricing]) -> (Op
 mod tests {
     use super::*;
     fn model(name: &str) -> LocalTokenModel { LocalTokenModel { model: name.into(), input_tokens: 1_000_000, output_tokens: 100_000, cached_tokens: 2_000_000, total_tokens: 3_100_000, request_count: 3 } }
-    fn price() -> ApiPricing { ApiPricing { model: "gemini-3.8-flash".into(), input: 0.75, output: 3.75, cached: 0.075 } }
+    fn price() -> ApiPricing { ApiPricing { model: "gemini-3.8-flash".into(), input: 0.75, output: 3.75, cached: 0.075, ..Default::default() } }
     #[test]
     fn cached_usage_stays_visible_during_refresh_but_never_crosses_midnight() {
         let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 5).unwrap();
@@ -149,7 +165,7 @@ mod tests {
         for fixture in fixtures {
             let prices: Vec<_> = fixture.prices.iter().enumerate().map(|(index, name)| {
                 let multiplier = (index + 1) as f64;
-                ApiPricing { model: name.clone(), input: 0.75 * multiplier, output: 3.75 * multiplier, cached: 0.075 * multiplier }
+                ApiPricing { model: name.clone(), input: 0.75 * multiplier, output: 3.75 * multiplier, cached: 0.075 * multiplier, ..Default::default() }
             }).collect();
             let (usd, missing) = estimate(&[model(&fixture.model)], &prices);
             if let Some(expected) = fixture.expected {
@@ -161,7 +177,7 @@ mod tests {
     }
     #[test]
     fn claude_thinking_alias_uses_exact_input_output_and_cache_rates() {
-        let price = ApiPricing { model: "Claude Opus 4.6".into(), input: 5.0, output: 25.0, cached: 0.5 };
+        let price = ApiPricing { model: "Claude Opus 4.6".into(), input: 5.0, output: 25.0, cached: 0.5, ..Default::default() };
         for name in ["claude-opus-4-6-thinking", "Claude Opus 4.6 Thinking-n", "claude-opus-4.6"] {
             assert_eq!(estimate(&[model(name)], &[price.clone()]), (Some(8.5), 0));
         }

@@ -49,6 +49,9 @@ agy-switch policy set --mode wait --strategy priority --reserve 10 --minimum 30 
 agy-switch policy set --enabled true --candidates ACCOUNT_B ACCOUNT_C
 agy-switch policy order ACCOUNT_C ACCOUNT_B --json
 agy-switch accounts order ACCOUNT_B ACCOUNT_A ACCOUNT_C --json
+agy-switch warmup show --json
+agy-switch warmup set --enabled true --accounts ACCOUNT_ID,user@example.com --groups claude,gemini,argon,carbon --json
+agy-switch warmup disable --json
 agy-switch update check --json
 agy-switch experiments show --json
 agy-switch experiments translation on

@@ -1,4 +1,5 @@
-import { weeklyQuotaItems, modelQuotaForWindow, modelQuotaPoolKind } from '../../utils/menuBarQuota';
+import { weeklyQuotaItems, quotaPoolGroups, modelQuotaForWindow, modelQuotaPoolKind } from '../../utils/menuBarQuota';
+import type { AccountQuotaWindow } from './AccountQuotaBlocks';
 import type { BucketValuation } from '../../utils/quotaValuation';
 import { findBucketForWeekly, findBucketFor5h, formatValuationDisplay, formatValuationStructured } from '../../utils/quotaValuation';
 /**
@@ -45,6 +46,7 @@ import {
     ArrowUp,
     ArrowDown,
     CheckCircle2,
+    Orbit,
 } from 'lucide-react';
 import type { Account } from '../../types/account';
 import { useTranslation } from 'react-i18next';
@@ -57,6 +59,7 @@ import { categorizeModel, getModelProtectionKey } from '../../utils/modelCategor
 import { getValidationBlockedStatusLabel } from './accountValidationStatus';
 import AccountSelection from './AccountSelection';
 import { getAccountTier } from '../../utils/accountTier';
+import { getPrivacyMode, maskEmail, usePrivacyMode } from '../../utils/privacy';
 
 // ============================================================================
 // 类型定义
@@ -75,10 +78,11 @@ interface AccountTableProps {
     onEditLabel: (accountId: string) => void;
     onDelete: (accountId: string) => void;
     onExport?: (accountId: string) => void;
+    onToggleDisabled?: (accountId: string) => void;
     onViewCycleHistory?: (accountId: string) => void;
     /** 拖拽排序回调，当用户完成拖拽时触发 */
     onReorder?: (accountIds: string[]) => void;
-    quotaWindow?: '5h' | 'weekly';
+    quotaWindow?: AccountQuotaWindow;
     valuationsMap?: Record<string, BucketValuation[]>;
 }
 
@@ -95,8 +99,9 @@ interface SortableRowProps {
     onEditLabel: () => void;
     onDelete: () => void;
     onExport?: () => void;
+    onToggleDisabled?: () => void;
     onViewCycleHistory?: () => void;
-    quotaWindow?: '5h' | 'weekly';
+    quotaWindow?: AccountQuotaWindow;
     valuations?: BucketValuation[];
     isDragDisabled?: boolean;
 }
@@ -112,8 +117,9 @@ interface AccountRowContentProps {
     onEditLabel: () => void;
     onDelete: () => void;
     onExport?: () => void;
+    onToggleDisabled?: () => void;
     onViewCycleHistory?: () => void;
-    quotaWindow?: '5h' | 'weekly';
+    quotaWindow?: AccountQuotaWindow;
     valuations?: BucketValuation[];
 }
 
@@ -151,7 +157,7 @@ function isModelProtected(protectedModels: string[] | undefined, modelName: stri
  * 提取账号的最快配额重置时间（毫秒时间戳）
  * 用于表格排序
  */
-function extractAccountResetTime(account: Account, quotaWindow?: '5h' | 'weekly'): number | null {
+function extractAccountResetTime(account: Account, quotaWindow?: AccountQuotaWindow): number | null {
     let earliestTime: number | null = null;
 
     if (quotaWindow === 'weekly') {
@@ -168,14 +174,32 @@ function extractAccountResetTime(account: Account, quotaWindow?: '5h' | 'weekly'
             }
         }
     } else {
-        // Sort by the displayed window, never by a fused weekly limit in the 5h view.
-        const models = account.quota?.models || [];
-        for (const model of models) {
-            const { resetTime } = modelQuotaForWindow(model, account.quota, quotaWindow);
-            if (resetTime) {
-                const t = new Date(resetTime).getTime();
-                if (!isNaN(t) && (earliestTime === null || t < earliestTime)) {
-                    earliestTime = t;
+        const poolGroups = quotaPoolGroups(account.quota).filter(pool => pool.kind === 'gemini' || pool.kind === 'other' || pool.kind === 'argon' || pool.kind === 'carbon');
+        if (poolGroups.length > 0) {
+            for (const pool of poolGroups) {
+                const weeklyOnly = pool.kind === 'argon' || pool.kind === 'carbon';
+                const windows = quotaWindow === 'all' || weeklyOnly
+                    ? pool.windows
+                    : pool.windows.filter(w => w.window === '5h');
+                for (const w of windows) {
+                    if (w.resetTime) {
+                        const t = new Date(w.resetTime).getTime();
+                        if (!isNaN(t) && (earliestTime === null || t < earliestTime)) {
+                            earliestTime = t;
+                        }
+                    }
+                }
+            }
+        } else {
+            // Sort by the displayed window, never by a fused weekly limit in the 5h view.
+            const models = account.quota?.models || [];
+            for (const model of models) {
+                const { resetTime } = modelQuotaForWindow(model, account.quota, '5h');
+                if (resetTime) {
+                    const t = new Date(resetTime).getTime();
+                    if (!isNaN(t) && (earliestTime === null || t < earliestTime)) {
+                        earliestTime = t;
+                    }
                 }
             }
         }
@@ -205,6 +229,7 @@ function SortableAccountRow({
     onEditLabel,
     onDelete,
     onExport,
+    onToggleDisabled,
     onViewCycleHistory,
     quotaWindow,
     valuations,
@@ -267,7 +292,7 @@ function SortableAccountRow({
                     checked={selected}
                     onChange={onSelect}
                     disabled={isRefreshing}
-                    label={t('accounts.select_account', { email: account.email })}
+                    label={t('accounts.select_account', { email: maskEmail(account.email, getPrivacyMode()) })}
                 />
             </td>
             <AccountRowContent
@@ -281,6 +306,7 @@ function SortableAccountRow({
                 onEditLabel={onEditLabel}
                 onDelete={onDelete}
                 onExport={onExport}
+                onToggleDisabled={onToggleDisabled}
                 onViewCycleHistory={onViewCycleHistory}
                 quotaWindow={quotaWindow}
                 valuations={valuations}
@@ -304,12 +330,15 @@ function AccountRowContent({
     onEditLabel,
     onDelete,
     onExport,
+    onToggleDisabled,
     onViewCycleHistory,
     quotaWindow,
     valuations,
 }: AccountRowContentProps) {
     const { t, i18n } = useTranslation();
     const { config } = useConfigStore();
+    const [privacyMode] = usePrivacyMode();
+    const displayEmail = maskEmail(account.email, privacyMode);
     const validationBlockedLabel = getValidationBlockedStatusLabel(account.validation_blocked_reason, t);
 
     // 解析周配额项 (当处于 weekly 视图时)
@@ -321,7 +350,30 @@ function AccountRowContent({
         }));
     }, [quotaWindow, account.quota?.quota_groups, t]);
 
-    // 获取统一解析后的展示模型列表 (严格对齐用户自定义勾选)
+    const poolRows = useMemo(() => {
+        if (quotaWindow === 'weekly') return [];
+        const groups = quotaPoolGroups(account.quota).filter(pool => pool.kind === 'gemini' || pool.kind === 'other' || pool.kind === 'argon' || pool.kind === 'carbon');
+        if (!groups.length) return [];
+        return groups.flatMap(pool => {
+            const weeklyOnly = pool.kind === 'argon' || pool.kind === 'carbon';
+            const windows = quotaWindow === 'all' || weeklyOnly
+                ? pool.windows
+                : pool.windows.filter(w => w.window === '5h');
+            const isProtected = Boolean(
+                config?.quota_protection?.enabled &&
+                pool.kind &&
+                account.protected_models?.some(m => modelQuotaPoolKind(m) === pool.kind)
+            );
+            return windows.map(win => ({
+                ...win,
+                pool,
+                weeklyOnly,
+                isProtected,
+            }));
+        });
+    }, [quotaWindow, account, config?.quota_protection?.enabled]);
+
+    // 获取统一解析后的展示模型列表 (无 quota_groups 时回退)
     const displayModels = useMemo(() => {
         return getDisplayQuotaModels(account.quota?.models, config?.pinned_quota_models?.models);
     }, [config?.pinned_quota_models?.models, account.quota?.models]);
@@ -335,8 +387,8 @@ function AccountRowContent({
                         <span className={cn(
                             "text-sm break-all transition-colors leading-tight",
                             isCurrent ? "font-bold text-blue-800 dark:text-blue-300" : "font-medium text-gray-900 dark:text-base-content"
-                        )} title={account.email}>
-                            {account.email}
+                        )} title={displayEmail}>
+                            {displayEmail}
                         </span>
                         {isCurrent && (
                             <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -475,19 +527,58 @@ function AccountRowContent({
                                     />
                                 );
                             })
+                        ) : poolRows.length > 0 ? (
+                            poolRows.map((row) => {
+                                const valuationPool = row.pool.kind === 'argon' ? 'argon' : row.pool.kind === 'carbon' ? 'carbon' : row.pool.kind === 'other' ? 'third_party' : 'gemini';
+                                const valuation = row.window === 'weekly'
+                                    ? findBucketForWeekly(valuations, row.bucketId)
+                                    : findBucketFor5h(valuations, valuationPool, '5h');
+                                const valStructured = config?.quota_valuation?.enabled !== false
+                                    ? formatValuationStructured(
+                                        valuation,
+                                        config?.quota_valuation?.currency ?? 'usd',
+                                        config?.quota_valuation?.display_mode ?? 'remaining',
+                                        i18n.language.startsWith('zh')
+                                    )
+                                    : null;
+                                const valDisplay = config?.quota_valuation?.enabled !== false
+                                    ? formatValuationDisplay(
+                                        valuation,
+                                        config?.quota_valuation?.currency ?? 'usd',
+                                        config?.quota_valuation?.display_mode ?? 'remaining',
+                                        i18n.language.startsWith('zh')
+                                    )
+                                    : null;
+                                const rowTitle = row.weeklyOnly
+                                    ? row.pool.shortTitle
+                                    : `${row.pool.shortTitle} · ${row.window === 'weekly' ? t('accounts.layout.weekly_limit') : t('accounts.layout.limit_5h')}`;
+                                return (
+                                    <QuotaItem
+                                        key={row.id}
+                                        label={rowTitle}
+                                        title={rowTitle}
+                                        percentage={row.percentage}
+                                        resetTime={row.resetTime}
+                                        windowLabel={row.window === 'weekly' ? t('accounts.quota_window_weekly_short') : undefined}
+                                        isProtected={row.isProtected}
+                                        Icon={row.pool.kind === 'other' ? BrainCircuit : row.weeklyOnly ? Orbit : Sparkles}
+                                        valuationStructured={valStructured}
+                                        valuationLine={valDisplay?.line}
+                                        valuationTitle={valDisplay?.title}
+                                    />
+                                );
+                            })
                         ) : (
                             displayModels.map((model) => {
-                                const resolved = modelQuotaForWindow(model.data, account.quota, quotaWindow);
+                                const resolved = modelQuotaForWindow(model.data, account.quota, quotaWindow === 'all' ? '5h' : quotaWindow);
                                 const pool = model.data
                                     ? modelQuotaPoolKind(model.data.name, model.data.display_name)
                                     : (model.id.toLowerCase().includes('claude') || model.id.toLowerCase().includes('gpt')
                                         ? 'other'
-                                        : (model.id.toLowerCase().includes('carbon') || model.id.toLowerCase().includes('orchestrator')) && !model.id.toLowerCase().includes('argon')
-                                        ? 'carbon'
                                         : model.id.toLowerCase().includes('argon')
                                         ? 'argon'
                                         : 'gemini');
-                                const poolKind = pool === 'argon' ? 'argon' : pool === 'carbon' ? 'carbon' : pool === 'other' ? 'third_party' : 'gemini';
+                                const poolKind = pool === 'argon' ? 'argon' : pool === 'other' ? 'third_party' : 'gemini';
                                 const valuation = findBucketFor5h(valuations, poolKind, resolved.window === 'weekly' ? 'weekly' : '5h');
                                 const valStructured = config?.quota_valuation?.enabled !== false
                                     ? formatValuationStructured(
@@ -577,7 +668,7 @@ function AccountRowContent({
                         className="p-1.5 text-gray-500 dark:text-gray-400 rounded-lg transition-all hover:text-orange-600 dark:hover:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/30 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-500"
                         onClick={(e) => { e.stopPropagation(); onEditLabel(); }}
                         title={t('accounts.edit_remark', '编辑备注')}
-                        aria-label={`${t('accounts.edit_remark', '编辑备注')} ${account.email}`}
+                        aria-label={`${t('accounts.edit_remark', '编辑备注')} ${displayEmail}`}
                         disabled={isRefreshing || isSwitching}
                     >
                         <Tag className="w-3.5 h-3.5" />
@@ -586,11 +677,27 @@ function AccountRowContent({
                         className="p-1.5 text-gray-500 dark:text-gray-400 rounded-lg transition-all hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-gray-500"
                         onClick={(e) => { e.stopPropagation(); onDelete(); }}
                         title={t('accounts.delete_account')}
-                        aria-label={`${t('accounts.delete_account')} ${account.email}`}
+                        aria-label={`${t('accounts.delete_account')} ${displayEmail}`}
                         disabled={isRefreshing || isSwitching}
                     >
                         <Trash2 className="w-3.5 h-3.5" />
                     </button>
+                    {onToggleDisabled && (
+                        <button
+                            className={cn(
+                                "p-1.5 rounded-lg transition-all",
+                                isDisabled
+                                    ? "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30"
+                                    : "text-gray-500 dark:text-gray-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 disabled:cursor-not-allowed disabled:opacity-40"
+                            )}
+                            onClick={(e) => { e.stopPropagation(); onToggleDisabled(); }}
+                            title={isDisabled ? t('accounts.enable_account') : t('accounts.disable_account')}
+                            aria-label={`${isDisabled ? t('accounts.enable_account') : t('accounts.disable_account')} ${displayEmail}`}
+                            disabled={isRefreshing || isSwitching}
+                        >
+                            {isDisabled ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Ban className="w-3.5 h-3.5" />}
+                        </button>
+                    )}
                     {onViewCycleHistory && (
                         <button
                             className="p-1.5 rounded-lg transition-all text-gray-500 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30"
@@ -638,6 +745,7 @@ function AccountTable({
     onEditLabel,
     onDelete,
     onExport,
+    onToggleDisabled,
     onViewCycleHistory,
     onReorder,
     quotaWindow,
@@ -819,6 +927,7 @@ function AccountTable({
                                     onEditLabel={() => onEditLabel(account.id)}
                                     onDelete={() => onDelete(account.id)}
                                     onExport={() => onExport?.(account.id)}
+                                    onToggleDisabled={() => onToggleDisabled?.(account.id)}
                                     onViewCycleHistory={() => onViewCycleHistory?.(account.id)}
                                     quotaWindow={quotaWindow}
                                     valuations={valuationsMap?.[account.id]}

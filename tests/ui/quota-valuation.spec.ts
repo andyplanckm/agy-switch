@@ -273,3 +273,120 @@ test('quota cycle modal opens and renders cycle records correctly', async ({ pag
     await expect(page.getByRole('button', { name: '进行中' })).toBeVisible();
     await expect(page.getByText('valuation@example.invalid').first()).toBeVisible();
 });
+
+test('shared quota meter 4-pool overview renders local and family split with confidence interval', async ({ page }) => {
+    const sharedUltraValuations = {
+        ...fixtureValuations,
+        accounts: [
+            {
+                account_id: 'fixture-valuation-account',
+                email: 'valuation@example.invalid',
+                subscription_tier: 'Google AI Ultra',
+                is_active: true,
+                unpriced_events_count: 0,
+                total_checkpoints: 431,
+                total_slope_samples: 44,
+                buckets: [
+                    {
+                        bucket_id: 'gemini-5h',
+                        window: '5h',
+                        pool: 'gemini',
+                        remaining_fraction: 0.971,
+                        reset_time: '2026-12-01T15:00:00Z',
+                        provenance: 'calibrated',
+                        used_usd: 1.327,
+                        used_cny: 9.62,
+                        used_tokens: 280_000,
+                        estimated_total_usd: 49.99,
+                        estimated_total_cny: 362.4,
+                        estimated_total_tokens: 25_000_000,
+                        estimated_remaining_usd: 48.54,
+                        estimated_remaining_cny: 351.9,
+                        estimated_remaining_tokens: 24_275_000,
+                        attribution: {
+                            state: 'converged',
+                            sample_count: 43,
+                            solo_sample_count: 2,
+                            step_fraction: 0.001,
+                            cache_weight_factor: 1.0,
+                            estimated_pool_capacity_u: 49.99,
+                            local_used_fraction: 0.027,
+                            local_used_min_fraction: 0.026,
+                            local_used_max_fraction: 0.028,
+                            external_used_fraction: 0.002,
+                            silent_external_fraction: 0.002,
+                            uncalibrated_mixed_fraction: 0,
+                            local_share_of_used: 0.91,
+                            request_count: 22,
+                            input_tokens: 229_600,
+                            cached_tokens: 3_810_000,
+                            output_tokens: 48_600,
+                            local_used_u: 1.327,
+                        },
+                    },
+                    {
+                        bucket_id: 'gemini-weekly',
+                        window: 'weekly',
+                        pool: 'gemini',
+                        remaining_fraction: 0.186,
+                        reset_time: '2026-12-03T15:00:00Z',
+                        provenance: 'calibrated',
+                        used_usd: 57.96,
+                        used_cny: 420.21,
+                        used_tokens: 28_980_000,
+                        estimated_total_usd: 200.0,
+                        estimated_total_cny: 1450.0,
+                        estimated_total_tokens: 100_000_000,
+                        estimated_remaining_usd: 37.2,
+                        estimated_remaining_cny: 269.7,
+                        estimated_remaining_tokens: 18_600_000,
+                        attribution: {
+                            state: 'converged',
+                            sample_count: 44,
+                            solo_sample_count: 3,
+                            step_fraction: 0.001,
+                            cache_weight_factor: 1.0,
+                            estimated_pool_capacity_u: 200.0,
+                            local_used_fraction: 0.29,
+                            local_used_min_fraction: 0.281,
+                            local_used_max_fraction: 0.298,
+                            external_used_fraction: 0.525,
+                            silent_external_fraction: 0.4,
+                            uncalibrated_mixed_fraction: 0,
+                            local_share_of_used: 0.36,
+                            request_count: 484,
+                            input_tokens: 15_700_000,
+                            cached_tokens: 111_500_000,
+                            output_tokens: 1_540_000,
+                            local_used_u: 57.96,
+                        },
+                    },
+                ],
+            },
+        ],
+    };
+
+    await page.addInitScript(setupSettingsFixture, { language: 'zh' });
+    await page.addInitScript(setupValuationFixture, {
+        account: fixtureAccount,
+        valuations: sharedUltraValuations,
+        configOverride: {},
+    });
+    await page.addInitScript(() => {
+        localStorage.setItem('accounts_view_mode', 'grid');
+        localStorage.setItem('accounts_quota_window', 'all');
+    });
+
+    await page.goto('/accounts');
+    await expect(page.getByText('本机 2.7% / 家庭组 0.2%')).toBeVisible();
+
+    await page.getByTestId('open-quota-meter-btn').click();
+    await expect(page.getByText('Quota Meter')).toBeVisible();
+    await expect(page.getByTestId('pool-meter-card-gemini-5h')).toContainText('精确收敛 (n=43)');
+    await expect(page.getByTestId('pool-meter-card-gemini-weekly')).toContainText('29.0%');
+    await expect(page.getByTestId('pool-meter-card-gemini-weekly')).toContainText('52.5%');
+    await expect(page.getByTestId('pool-meter-card-gemini-weekly')).toContainText('区间 28.1%–29.8%');
+    await expect(page.getByTestId('pool-meter-card-gemini-weekly')).toContainText('估算100%池≈200.0u');
+    await expect(page.getByTestId('pool-meter-card-3p-5h')).toBeVisible();
+    await expect(page.getByTestId('pool-meter-card-3p-weekly')).toBeVisible();
+});

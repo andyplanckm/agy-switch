@@ -1,5 +1,27 @@
 import { formatCurrencyCompact, formatCurrencyAmount, CurrencyMode } from './currency';
 
+export interface SharedPoolAttribution {
+    state: 'converged' | 'calibrating' | 'uncalibrated' | 'solo_active' | string;
+    is_shared_pool?: boolean;
+    sample_count: number;
+    solo_sample_count: number;
+    step_fraction: number;
+    cache_weight_factor: number;
+    estimated_pool_capacity_u?: number | null;
+    local_used_fraction?: number | null;
+    local_used_min_fraction?: number | null;
+    local_used_max_fraction?: number | null;
+    external_used_fraction?: number | null;
+    silent_external_fraction: number;
+    uncalibrated_mixed_fraction: number;
+    local_share_of_used?: number | null;
+    request_count: number;
+    input_tokens: number;
+    cached_tokens: number;
+    output_tokens: number;
+    local_used_u: number;
+}
+
 export interface BucketValuation {
     bucket_id: string;
     window: string;
@@ -9,6 +31,7 @@ export interface BucketValuation {
     provenance: 'observed' | 'exhausted' | 'used_only' | 'manual_reference' | 'calibrated' | 'estimated_reference' | 'none';
     used_usd: number;
     used_tokens: number;
+    used_raw_tokens?: number;
     estimated_total_usd?: number;
     estimated_remaining_usd?: number;
     estimated_total_tokens?: number;
@@ -21,6 +44,9 @@ export interface BucketValuation {
     delta_total_usd?: number;
     delta_total_pct?: number;
     warning?: string;
+    attribution?: SharedPoolAttribution;
+    external_burn_rate_per_hour?: number;
+    estimated_exhaustion_minutes?: number;
 }
 
 export interface AccountQuotaValuation {
@@ -30,6 +56,13 @@ export interface AccountQuotaValuation {
     is_active: boolean;
     buckets: BucketValuation[];
     unpriced_events_count: number;
+    sharing_mode?: 'auto' | 'solo' | 'shared' | string;
+    effective_is_shared?: boolean;
+    shared_family_group_id?: string;
+    shared_family_peers?: string[];
+    solo_calibration_expires_at?: number;
+    total_checkpoints?: number;
+    total_slope_samples?: number;
 }
 
 export interface QuotaValuationResponse {
@@ -262,13 +295,25 @@ export function formatValuationDisplay(
     return null;
 }
 
+export interface AttributionSplitSummary {
+    state: string;
+    isSharedPool: boolean;
+    localPct: number | null;
+    externalPct: number | null;
+    uncalibratedPct: number;
+    sharePct: number | null;
+    summaryText?: string;
+}
+
 export interface ValuationStructuredResult {
     usedText: string;
+    usedRawText?: string;
     quotaText?: string;
     badge?: string;
     lastDeltaText?: string;
     cycleCompareText?: string;
     cycleCompareTone?: 'increase' | 'decrease' | 'flat';
+    attributionSplit?: AttributionSplitSummary;
     title: string;
 }
 
@@ -290,6 +335,7 @@ export function formatValuationStructured(
         used_usd,
         used_cny,
         used_tokens,
+        used_raw_tokens,
         estimated_total_usd,
         estimated_total_cny,
         estimated_total_tokens,
@@ -299,11 +345,15 @@ export function formatValuationStructured(
         last_delta_fraction,
         delta_total_pct,
         warning,
+        attribution,
     } = valuation;
 
     const usedCost = formatCurrencyCompact(used_usd, used_cny, currencyMode);
     const usedTok = formatCompactTokens(used_tokens);
     const usedText = `${usedCost} / ${usedTok}`;
+    const hasDistinctRaw = used_raw_tokens != null && used_raw_tokens > used_tokens;
+    const rawTok = hasDistinctRaw ? formatCompactTokens(used_raw_tokens) : undefined;
+    const usedRawText = rawTok ? (isZh ? `原始 ${rawTok}` : `raw ${rawTok}`) : undefined;
 
     let quotaText: string | undefined;
     let badge: string | undefined;
@@ -350,15 +400,77 @@ export function formatValuationStructured(
         }
     }
 
+    let attributionSplit: AttributionSplitSummary | undefined;
+    let attributionTooltipLine: string | undefined;
+    if (attribution) {
+        const isSharedPool = attribution.is_shared_pool !== false;
+        const localPct = attribution.local_used_fraction != null ? Number((attribution.local_used_fraction * 100).toFixed(1)) : null;
+        const externalPct = !isSharedPool
+            ? 0
+            : attribution.external_used_fraction != null
+            ? Number((attribution.external_used_fraction * 100).toFixed(1))
+            : null;
+        const uncalibratedPct = !isSharedPool
+            ? 0
+            : Number(((attribution.uncalibrated_mixed_fraction || 0) * 100).toFixed(1));
+        const sharePct = !isSharedPool
+            ? (localPct && localPct > 0 ? 100 : 0)
+            : attribution.local_share_of_used != null
+            ? Math.round(attribution.local_share_of_used * 100)
+            : null;
+
+        let summaryText: string | undefined;
+        if (isSharedPool) {
+            if (localPct != null && externalPct != null && (localPct > 0.1 || externalPct > 0.1)) {
+                summaryText = isZh
+                    ? `本机 ${localPct.toFixed(1)}% / 家庭组 ${externalPct.toFixed(1)}%`
+                    : `Local ${localPct.toFixed(1)}% / Family ${externalPct.toFixed(1)}%`;
+            } else if (localPct == null && externalPct != null && externalPct >= 0.2) {
+                summaryText = isZh
+                    ? `家庭组 ≥${externalPct.toFixed(1)}%`
+                    : `Family ≥${externalPct.toFixed(1)}%`;
+            }
+        }
+
+        if (!isSharedPool && localPct != null && localPct > 0) {
+            attributionTooltipLine = isZh
+                ? `个人独享模式: 本机已用 ${localPct.toFixed(1)}%`
+                : `Personal solo mode: Local used ${localPct.toFixed(1)}%`;
+        } else if (localPct != null && externalPct != null && (localPct > 0 || externalPct > 0)) {
+            attributionTooltipLine = isZh
+                ? `共享池消耗拆分: 本机 ${localPct.toFixed(1)}% | 家庭组 ${externalPct.toFixed(1)}%${sharePct != null ? ` (本机份额 ${sharePct}%)` : ''}`
+                : `Pool split: Local ${localPct.toFixed(1)}% | Family ${externalPct.toFixed(1)}%${sharePct != null ? ` (Share ${sharePct}%)` : ''}`;
+        } else if (uncalibratedPct >= 0.5) {
+            attributionTooltipLine = isZh
+                ? `共享池消耗拆分: 待校准混合 ${uncalibratedPct.toFixed(1)}%${externalPct != null ? ` | 已确认家庭组 ≥${externalPct.toFixed(1)}%` : ''}`
+                : `Pool split: Uncalibrated ${uncalibratedPct.toFixed(1)}%${externalPct != null ? ` | Confirmed family ≥${externalPct.toFixed(1)}%` : ''}`;
+        }
+
+        attributionSplit = {
+            state: attribution.state,
+            isSharedPool,
+            localPct,
+            externalPct,
+            uncalibratedPct,
+            sharePct,
+            summaryText,
+        };
+    }
+
     const totalTok = formatCompactTokens(estimated_total_tokens ?? 0);
     const remTok = formatCompactTokens(estimated_remaining_tokens ?? 0);
     const totalCost = estimated_total_usd != null ? formatCurrencyCompact(estimated_total_usd, estimated_total_cny ?? 0, currencyMode) : undefined;
     const remCost = estimated_remaining_usd != null ? formatCurrencyCompact(estimated_remaining_usd, estimated_remaining_cny ?? 0, currencyMode) : undefined;
 
+    const usedDetail = usedRawText
+        ? `${isZh ? '已消耗' : 'Used'}: ${usedCost} (${usedTok} ${isZh ? '等效' : 'equiv'} / ${usedRawText})`
+        : `${isZh ? '已消耗' : 'Used'}: ${usedCost} (${usedTok})`;
+
     const title = [
         totalCost ? `${isZh ? '预估总额' : 'Est. Total'}: ${totalCost} (${totalTok})` : undefined,
-        `${isZh ? '已消耗' : 'Used'}: ${usedCost} (${usedTok})`,
+        usedDetail,
         remCost ? `${isZh ? '剩余' : 'Remaining'}: ${remCost} (${remTok})` : undefined,
+        attributionTooltipLine,
         lastDeltaText ? `${isZh ? '最近单次变化' : 'Last delta'}: ${lastDeltaText}` : undefined,
         cycleCompareText ? `${isZh ? '周期环比变化' : 'Cycle delta'}: ${cycleCompareText}` : undefined,
         warning ? `⚠️ ${warning}` : undefined,
@@ -366,11 +478,13 @@ export function formatValuationStructured(
 
     return {
         usedText,
+        usedRawText,
         quotaText,
         badge,
         lastDeltaText,
         cycleCompareText,
         cycleCompareTone,
+        attributionSplit,
         title,
     };
 }

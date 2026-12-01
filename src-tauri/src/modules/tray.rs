@@ -179,15 +179,7 @@ pub fn create_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                rect,
-                ..
-            } = event
-            {
-                open_dashboard(tray.app_handle(), Some(rect));
-            }
+            handle_tray_icon_event(tray.app_handle(), event);
         })
         .build(app)?;
     modules::menu_bar_usage::warm();
@@ -198,6 +190,113 @@ pub fn create_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         update_tray_menus(&handle);
     });
     Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrayClickDecision {
+    Ignore,
+    OpenMainDashboard,
+    DeferCompact { token: u64 },
+}
+
+struct TrayClickArbiter {
+    seq: std::sync::atomic::AtomicU64,
+    last_up_ms: std::sync::atomic::AtomicI64,
+    suppress_until_ms: std::sync::atomic::AtomicI64,
+}
+
+impl TrayClickArbiter {
+    const fn new() -> Self {
+        Self {
+            seq: std::sync::atomic::AtomicU64::new(0),
+            last_up_ms: std::sync::atomic::AtomicI64::new(-1),
+            suppress_until_ms: std::sync::atomic::AtomicI64::new(0),
+        }
+    }
+
+    fn on_left_double_click(&self, now_ms: i64) -> TrayClickDecision {
+        use std::sync::atomic::Ordering;
+        self.seq.fetch_add(1, Ordering::AcqRel);
+        self.last_up_ms.store(-1, Ordering::Release);
+        self.suppress_until_ms.store(now_ms + 450, Ordering::Release);
+        TrayClickDecision::OpenMainDashboard
+    }
+
+    fn on_left_click_up(&self, now_ms: i64) -> TrayClickDecision {
+        use std::sync::atomic::Ordering;
+        if now_ms < self.suppress_until_ms.load(Ordering::Acquire) {
+            return TrayClickDecision::Ignore;
+        }
+        let prev = self.last_up_ms.load(Ordering::Acquire);
+        if prev >= 0 && now_ms - prev <= 360 {
+            self.seq.fetch_add(1, Ordering::AcqRel);
+            self.last_up_ms.store(-1, Ordering::Release);
+            self.suppress_until_ms.store(now_ms + 450, Ordering::Release);
+            return TrayClickDecision::OpenMainDashboard;
+        }
+        self.last_up_ms.store(now_ms, Ordering::Release);
+        let token = self.seq.fetch_add(1, Ordering::AcqRel) + 1;
+        TrayClickDecision::DeferCompact { token }
+    }
+
+    fn should_fire_compact(&self, token: u64, now_ms: i64) -> bool {
+        use std::sync::atomic::Ordering;
+        self.seq.load(Ordering::Acquire) == token
+            && now_ms >= self.suppress_until_ms.load(Ordering::Acquire)
+    }
+}
+
+fn monotonic_ms() -> i64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_millis() as i64
+}
+
+fn handle_tray_icon_event(app: &tauri::AppHandle, event: TrayIconEvent) {
+    static ARBITER: TrayClickArbiter = TrayClickArbiter::new();
+    match event {
+        TrayIconEvent::DoubleClick {
+            button: MouseButton::Left,
+            ..
+        } => {
+            let _ = ARBITER.on_left_double_click(monotonic_ms());
+            open_main_dashboard(app);
+        }
+        TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            rect,
+            ..
+        } => {
+            #[cfg(target_os = "macos")]
+            {
+                open_dashboard(app, Some(rect));
+                return;
+            }
+            #[cfg(not(target_os = "macos"))]
+            match ARBITER.on_left_click_up(monotonic_ms()) {
+                TrayClickDecision::Ignore => {}
+                TrayClickDecision::OpenMainDashboard => open_main_dashboard(app),
+                TrayClickDecision::DeferCompact { token } => {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_millis(240)).await;
+                        if ARBITER.should_fire_compact(token, monotonic_ms()) {
+                            open_dashboard(&app, Some(rect));
+                        }
+                    });
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn open_main_dashboard(app: &tauri::AppHandle) {
+    let app = app.clone();
+    if let Err(error) = modules::desktop::open_app_page(app.clone(), "dashboard".into()) {
+        modules::logger::log_warn(&format!("Open main dashboard failed: {error}"));
+        let _ = modules::desktop::show_main(&app);
+    }
 }
 
 fn open_dashboard(app: &tauri::AppHandle, rect: Option<tauri::Rect>) {
@@ -221,4 +320,41 @@ pub fn update_tray_menus(app: &tauri::AppHandle) {
         // One event updates both windows after add/delete/refresh/switch actions.
         let _ = app.emit("menubar://data-updated", ());
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TrayClickArbiter, TrayClickDecision};
+
+    #[test]
+    fn single_click_fires_compact_dashboard_after_debounce() {
+        let arb = TrayClickArbiter::new();
+        let TrayClickDecision::DeferCompact { token } = arb.on_left_click_up(100) else {
+            panic!("expected deferred compact click");
+        };
+        assert!(arb.should_fire_compact(token, 350));
+    }
+
+    #[test]
+    fn double_click_cancels_compact_and_suppresses_trailing_up() {
+        let arb = TrayClickArbiter::new();
+        let TrayClickDecision::DeferCompact { token } = arb.on_left_click_up(100) else {
+            panic!("expected deferred compact click");
+        };
+        assert_eq!(arb.on_left_double_click(220), TrayClickDecision::OpenMainDashboard);
+        assert_eq!(arb.on_left_click_up(250), TrayClickDecision::Ignore);
+        assert!(!arb.should_fire_compact(token, 340));
+        // After cooldown, normal single click works again
+        assert!(matches!(arb.on_left_click_up(800), TrayClickDecision::DeferCompact { .. }));
+    }
+
+    #[test]
+    fn overflow_flyout_two_rapid_clicks_open_main_dashboard() {
+        let arb = TrayClickArbiter::new();
+        let TrayClickDecision::DeferCompact { token } = arb.on_left_click_up(1000) else {
+            panic!("expected deferred compact click");
+        };
+        assert_eq!(arb.on_left_click_up(1180), TrayClickDecision::OpenMainDashboard);
+        assert!(!arb.should_fire_compact(token, 1240));
+    }
 }

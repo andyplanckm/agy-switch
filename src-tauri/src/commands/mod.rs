@@ -660,6 +660,80 @@ pub async fn update_account_label(account_id: String, label: String) -> Result<(
     Ok(())
 }
 
+/// Toggle account disabled state.
+#[tauri::command]
+pub async fn toggle_account_disabled(
+    app: tauri::AppHandle,
+    account_id: String,
+) -> Result<bool, String> {
+    tokio::task::spawn_blocking(move || {
+        let _write = modules::account::lock_account_file_updates()?;
+        let mut account = modules::account::load_account(&account_id)?;
+        account.disabled = !account.disabled;
+        if account.disabled {
+            account.disabled_at = Some(chrono::Utc::now().timestamp());
+            account.disabled_reason = Some("Manually disabled by user".to_string());
+        } else {
+            account.disabled_at = None;
+            account.disabled_reason = None;
+        }
+        modules::account::save_account(&account)?;
+
+        if let Ok(mut index) = modules::account::load_account_index() {
+            if let Some(summary) = index.accounts.iter_mut().find(|a| a.id == account_id) {
+                summary.disabled = account.disabled;
+                let _ = modules::account::save_account_index(&index);
+            }
+        }
+
+        crate::modules::tray::update_tray_menus(&app);
+
+        Ok(account.disabled)
+    })
+    .await
+    .unwrap_or_else(|_| Err("Task panicked".to_string()))
+}
+
+/// Batch set account disabled state.
+#[tauri::command]
+pub async fn set_accounts_disabled(
+    app: tauri::AppHandle,
+    account_ids: Vec<String>,
+    disabled: bool,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let _write = modules::account::lock_account_file_updates()?;
+        let mut index_opt = modules::account::load_account_index().ok();
+        for account_id in &account_ids {
+            if let Ok(mut account) = modules::account::load_account(account_id) {
+                account.disabled = disabled;
+                if disabled {
+                    account.disabled_at = Some(chrono::Utc::now().timestamp());
+                    account.disabled_reason = Some("Manually disabled by user".to_string());
+                } else {
+                    account.disabled_at = None;
+                    account.disabled_reason = None;
+                }
+                let _ = modules::account::save_account(&account);
+
+                if let Some(ref mut index) = index_opt {
+                    if let Some(summary) = index.accounts.iter_mut().find(|a| a.id == *account_id) {
+                        summary.disabled = disabled;
+                    }
+                }
+            }
+        }
+        if let Some(index) = index_opt {
+            let _ = modules::account::save_account_index(&index);
+        }
+
+        crate::modules::tray::update_tray_menus(&app);
+        Ok(())
+    })
+    .await
+    .unwrap_or_else(|_| Err("Task panicked".to_string()))
+}
+
 /// 读取 Antigravity 原生对话数据库中的本地 Token 用量
 #[tauri::command]
 pub async fn get_local_token_usage(
@@ -683,6 +757,54 @@ pub async fn get_api_pricing() -> Result<crate::modules::api_pricing::ApiPricing
     crate::modules::api_pricing::get_api_pricing().await
 }
 
+#[tauri::command]
+pub async fn sync_api_pricing() -> Result<crate::modules::api_pricing::ApiPricingSnapshot, String> {
+    crate::modules::api_pricing::sync_api_pricing().await
+}
+
+#[tauri::command]
+pub fn set_api_pricing_sync_config(
+    auto_sync_enabled: bool,
+    include_common_models: Option<bool>,
+) -> Result<crate::modules::api_pricing::ApiPricingSnapshot, String> {
+    crate::modules::api_pricing::set_api_pricing_sync_config(
+        auto_sync_enabled,
+        include_common_models,
+    )
+}
+
+#[tauri::command]
+pub fn upsert_model_pricing(
+    entry: crate::modules::api_pricing::ApiPricing,
+) -> Result<crate::modules::api_pricing::ApiPricingSnapshot, String> {
+    crate::modules::api_pricing::upsert_model_pricing(entry)
+}
+
+#[tauri::command]
+pub fn delete_model_pricing(
+    model: String,
+) -> Result<crate::modules::api_pricing::ApiPricingSnapshot, String> {
+    crate::modules::api_pricing::delete_model_pricing(model)
+}
+
+#[tauri::command]
+pub fn import_models_dev_pricing(
+    models: Vec<crate::modules::api_pricing::ApiPricing>,
+) -> Result<crate::modules::api_pricing::ApiPricingSnapshot, String> {
+    crate::modules::api_pricing::import_models_dev_pricing(models)
+}
+
+#[tauri::command]
+pub fn reset_api_pricing() -> Result<crate::modules::api_pricing::ApiPricingSnapshot, String> {
+    crate::modules::api_pricing::reset_api_pricing()
+}
+
+#[tauri::command]
+pub async fn get_models_dev_catalog(
+) -> Result<Vec<crate::modules::api_pricing::ModelsDevCatalogItem>, String> {
+    crate::modules::api_pricing::get_models_dev_catalog().await
+}
+
 /// 检查 GitHub Releases 获取最新版本信息
 #[tauri::command]
 pub async fn check_for_updates() -> Result<crate::modules::updater::UpdateInfo, String> {
@@ -704,9 +826,82 @@ pub async fn get_exchange_rate(config_rate: Option<f64>, auto_fetch: Option<bool
     Ok(modules::api_pricing::get_exchange_rate(config_rate, auto).await)
 }
 
+/// 后台静默刷新单个指定账号配额并通知前端（供独享校准快刷与本地生成后置打点复用）
+pub(crate) async fn refresh_single_account_quiet(
+    app: &tauri::AppHandle,
+    account_id: &str,
+) -> Result<QuotaData, String> {
+    let mut account = modules::load_account(account_id)?;
+    if account.disabled {
+        return Err("account_disabled".into());
+    }
+    let quota = modules::account::fetch_quota_with_retry(&mut account)
+        .await
+        .map_err(|e| e.to_string())?;
+    modules::update_account_quota(account_id, quota.clone())?;
+    crate::modules::tray::update_tray_menus(app);
+    let _ = app.emit("accounts://refreshed", ());
+    Ok(quota)
+}
+
 /// 获取所有账号配额价值与等效 Token 折算总览
 #[tauri::command]
 pub async fn get_account_quota_valuations() -> Result<modules::account_usage::QuotaValuationResponse, String> {
+    modules::account_usage::calculate_all_account_valuations().await
+}
+
+/// 开启单账号独享校准模式：立即刷新锚定起始快照，并在会话期内以 60 秒高频锁定无干扰斜率样本
+#[tauri::command]
+pub async fn start_solo_calibration(
+    app: tauri::AppHandle,
+    account_id: String,
+    duration_minutes: Option<u32>,
+) -> Result<modules::account_usage::QuotaValuationResponse, String> {
+    let mins = duration_minutes.unwrap_or(20);
+    let initial_acc = modules::load_account(&account_id).ok();
+    modules::account_usage::start_solo_calibration_session(
+        &account_id,
+        mins,
+        initial_acc.as_ref().and_then(|a| a.quota.as_ref()),
+    )?;
+    // 尝试立即拉取一次最新云端快照作为独享起点（网络失败不阻塞校准开启）
+    let _ = refresh_single_account_quiet(&app, &account_id).await;
+    modules::account_usage::calculate_all_account_valuations().await
+}
+
+/// 结束单账号独享校准模式：先补采收尾快照将本段消耗沉淀为 solo 样本，再关闭会话
+#[tauri::command]
+pub async fn stop_solo_calibration(
+    app: tauri::AppHandle,
+    account_id: String,
+) -> Result<modules::account_usage::QuotaValuationResponse, String> {
+    let _ = refresh_single_account_quiet(&app, &account_id).await;
+    modules::account_usage::stop_solo_calibration_session(&account_id)?;
+    modules::account_usage::calculate_all_account_valuations().await
+}
+
+/// 设置指定账号的使用属性：auto (Pro 独享 / Ultra 共享) | solo (个人独享) | shared (多人共享)
+#[tauri::command]
+pub async fn set_account_sharing_mode(
+    account_id: String,
+    mode: String,
+) -> Result<modules::account_usage::QuotaValuationResponse, String> {
+    modules::account_usage::set_account_sharing_mode(&account_id, &mode)?;
+    modules::account_usage::calculate_all_account_valuations().await
+}
+
+/// 重置指定账号或池子的斜率校准样本
+#[tauri::command]
+pub async fn reset_pool_calibration(
+    account_id: Option<String>,
+    pool: Option<String>,
+    window: Option<String>,
+) -> Result<modules::account_usage::QuotaValuationResponse, String> {
+    modules::account_usage::reset_shared_pool_calibration(
+        account_id.as_deref(),
+        pool.as_deref(),
+        window.as_deref(),
+    )?;
     modules::account_usage::calculate_all_account_valuations().await
 }
 

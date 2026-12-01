@@ -9,7 +9,7 @@ mod workflows;
 use output::{AccountView, Snapshot};
 use std::path::{Path, PathBuf};
 
-const HELP: &str = "agy-switch - Antigravity account management CLI\n\nUsage:\n  agy-switch                         Interactive dashboard / menu (TUI)\n  agy-switch accounts list [--json]\n  agy-switch current [--target app|ide] [--json]\n  agy-switch quota [ACCOUNT_ID|EMAIL] [--json]\n  agy-switch switch [ACCOUNT_ID|EMAIL] [--target app|ide|agy] [--json]\n  agy-switch stats [--json]\n  agy-switch refresh [ACCOUNT_ID|EMAIL] [--json]\n  agy-switch policy show [--json]\n  agy-switch policy set [OPTIONS] [--json]\n    --enabled true|false --mode wait|stop --strategy priority|round-robin\n    --reserve 1..98 --minimum 2..100 --model all|gemini|claude|MODEL_ID\n    --target app|app-cli|ide|vscode --candidates ID|EMAIL...\n    --clear-candidates\n  agy-switch policy order [ID|EMAIL...] [--json]\n  agy-switch accounts order [ID|EMAIL...] [--json]\n  agy-switch update check [--json]\n  agy-switch experiments show [--json]\n  agy-switch experiments translation on|off [--json]\n  agy-switch experiments run          Maintain App translation in foreground\n  agy-switch --help\n  agy-switch --version\n\nRead commands use local cached data only and never open the GUI or refresh tokens.\n'current' is agy-switch's recorded account, not a live credential-store check.\n'switch' may refresh tokens, close/restart Antigravity, and update credentials.\nDefault target 'app' synchronizes APP credentials and an initialized agy session.\nIDE switches leave App and agy credentials unchanged.\nTarget 'agy' switches the shared App+agy login without closing or restarting any client; a running App keeps its session until it restarts.\nPolicy edits configure the desktop scheduler; they do not start a CLI daemon.\nUpdate checks contact GitHub but never download or install.\nExperimental translation affects only Antigravity App on Windows/macOS.\nKeep Switch desktop or experiments run active; injection never changes App files.\nOrdering requires every account (or selected candidate) exactly once.\nAccounts can be managed interactively via TUI or through the GUI. ABV_DATA_DIR overrides the data directory.\n";
+const HELP: &str = "agy-switch - Antigravity account management CLI\n\nUsage:\n  agy-switch                         Interactive dashboard / menu (TUI)\n  agy-switch accounts list [--json]\n  agy-switch accounts profile refresh ACCOUNT_ID|EMAIL [--json]\n  agy-switch current [--target app|ide] [--json]\n  agy-switch quota [ACCOUNT_ID|EMAIL] [--json]\n  agy-switch meter [ACCOUNT_ID|EMAIL] [--json]\n  agy-switch switch [ACCOUNT_ID|EMAIL] [--target app|ide|agy] [--json]\n  agy-switch stats [--json]\n  agy-switch refresh [ACCOUNT_ID|EMAIL] [--json]\n  agy-switch policy show [--json]\n  agy-switch policy set [OPTIONS] [--json]\n    --enabled true|false --mode wait|stop --strategy priority|round-robin\n    --reserve 1..98 --minimum 2..100 --model all|gemini|claude|MODEL_ID\n    --target app|app-cli|ide|vscode --candidates ID|EMAIL...\n    --clear-candidates\n  agy-switch policy order [ID|EMAIL...] [--json]\n  agy-switch accounts order [ID|EMAIL...] [--json]\n  agy-switch warmup show|disable [--json]\n  agy-switch warmup set --enabled true|false --accounts ID,ID --groups claude,gemini,argon,carbon [--json]\n  agy-switch update check [--json]\n  agy-switch experiments show [--json]\n  agy-switch experiments translation on|off [--json]\n  agy-switch experiments run          Maintain App translation in foreground\n  agy-switch --help\n  agy-switch --version\n\nRead commands use local cached data only and never open the GUI or refresh tokens.\nProfile refresh explicitly contacts Google and updates only the saved name/photo and expiring credentials.\n'current' is agy-switch's recorded account, not a live credential-store check.\n'switch' may refresh tokens, close/restart Antigravity, and update credentials.\nDefault target 'app' synchronizes APP credentials and an initialized agy session.\nIDE switches leave App and agy credentials unchanged.\nTarget 'agy' switches the shared App+agy login without closing or restarting any client; a running App keeps its session until it restarts.\nPolicy edits configure the desktop scheduler; they do not start a CLI daemon.\nUpdate checks contact GitHub but never download or install.\nExperimental translation affects only Antigravity App on Windows/macOS.\nKeep Switch desktop or experiments run active; injection never changes App files.\nOrdering requires every account (or selected candidate) exactly once.\nAccounts can be managed interactively via TUI or through the GUI. ABV_DATA_DIR overrides the data directory.\n";
 
 #[derive(Debug, PartialEq)]
 enum Command {
@@ -19,8 +19,11 @@ enum Command {
     Current,
     CurrentIde,
     Quota(Option<String>),
+    Meter(Option<String>),
     Stats,
+    Warmup(Vec<String>),
     Refresh(Option<String>),
+    RefreshProfile(String),
     Switch { selector: String, target: String },
     InteractiveSwitch { target: String },
     InteractiveDashboard,
@@ -93,10 +96,18 @@ fn parse(args: &[String], interactive: bool) -> Result<(Command, bool)> {
         ["quota", selector] if !selector.starts_with('-') => {
             Command::Quota(Some((*selector).into()))
         }
+        ["meter"] => Command::Meter(None),
+        ["meter", selector] if !selector.starts_with('-') => {
+            Command::Meter(Some((*selector).into()))
+        }
         ["stats"] => Command::Stats,
+        ["warmup", rest @ ..] => Command::Warmup(rest.iter().map(|s| (*s).to_string()).collect()),
         ["refresh"] => Command::Refresh(None),
         ["refresh", selector] if !selector.starts_with('-') => {
             Command::Refresh(Some((*selector).into()))
+        }
+        ["profile", "refresh", selector] if !selector.starts_with('-') && !selector.is_empty() => {
+            Command::RefreshProfile((*selector).into())
         }
         ["policy"] | ["policy", "show"] => Command::PolicyShow,
         ["policy", "set", rest @ ..] => Command::PolicySet(settings::parse_patch(rest)?),
@@ -224,6 +235,11 @@ fn execute(command: Command, json: bool) -> Result<String> {
             })
         }
         Command::ExperimentsShow => return experiments::show(&data_dir()?, json),
+        Command::Warmup(args) => {
+            let value = crate::modules::weekly_warmup::cli_at(&data_dir()?, &args)
+                .map_err(|_| CliError::data("Invalid weekly warmup settings. Select saved account IDs and groups, or use 'warmup show'."))?;
+            return Ok(if json { value.to_string() } else { serde_json::to_string_pretty(&value).unwrap_or_default() });
+        }
         Command::TranslationSet(enabled) => return experiments::set(&data_dir()?, enabled, json),
         Command::ExperimentsRun => return experiments::run_foreground(&data_dir()?, picker::Lang::current(&data_dir()?)),
         Command::PolicyShow => return settings::show_policy(&data_dir()?, json),
@@ -276,6 +292,77 @@ fn execute(command: Command, json: bool) -> Result<String> {
                 quota.human(&account.email)
             })
         }
+        Command::Meter(selector) => {
+            let account = match selector {
+                Some(selector) => snapshot.select(&selector)?,
+                None => snapshot.current()?,
+            };
+            if account.quota.is_none() {
+                return Err(CliError {
+                    code: 4,
+                    message: "No cached quota. Refresh this account's quota in the agy-switch GUI.",
+                });
+            }
+            let valuations = crate::modules::account_usage::calculate_cached_account_valuations_offline()
+                .map_err(|_| CliError::data("Could not compute cached quota meter attribution."))?;
+            let matched = valuations
+                .accounts
+                .into_iter()
+                .find(|a| a.account_id == account.id)
+                .ok_or_else(CliError::missing)?;
+            if json {
+                return Ok(serde_json::json!({
+                    "schema_version": 1,
+                    "cached": true,
+                    "account": matched,
+                })
+                .to_string());
+            }
+            let zh = picker::Lang::current(&data_dir()?) == picker::Lang::Zh;
+            let mut lines = vec![format!(
+                "Quota Meter | {} ({})",
+                output::terminal_text(&matched.email),
+                matched.subscription_tier.as_deref().unwrap_or("standard")
+            )];
+            for b in &matched.buckets {
+                let rem_pct = b.remaining_fraction * 100.0;
+                let title = match (b.pool.as_str(), b.window.to_ascii_lowercase().contains("week")) {
+                    ("gemini", false) => if zh { "Gemini 5小时池" } else { "Gemini 5h" },
+                    ("gemini", true) => if zh { "Gemini 周池" } else { "Gemini Weekly" },
+                    ("third_party", false) => if zh { "Claude & GPT 5小时池" } else { "Claude & GPT 5h" },
+                    ("third_party", true) => if zh { "Claude & GPT 周池" } else { "Claude & GPT Weekly" },
+                    _ => b.bucket_id.as_str(),
+                };
+                if let Some(attr) = &b.attribution {
+                    let loc = attr
+                        .local_used_fraction
+                        .map(|v| format!("{:.1}%", v * 100.0))
+                        .unwrap_or_else(|| if zh { "待校准".into() } else { "Pending".into() });
+                    let ext = attr
+                        .external_used_fraction
+                        .map(|v| format!("{:.1}%", v * 100.0))
+                        .unwrap_or_else(|| if zh { "待校准".into() } else { "Pending".into() });
+                    let share = attr
+                        .local_share_of_used
+                        .map(|v| format!("{:.0}%", v * 100.0))
+                        .unwrap_or_else(|| "—".into());
+                    lines.push(if zh {
+                        format!(
+                            "  {}: 剩余 {:.1}% | 本机 {} | 他人 {} | 本机份额 {} ({} 次, {:.2}u)",
+                            title, rem_pct, loc, ext, share, attr.request_count, attr.local_used_u
+                        )
+                    } else {
+                        format!(
+                            "  {}: {:.1}% left | Me {} | Others {} | Share {} ({} req, {:.2}u)",
+                            title, rem_pct, loc, ext, share, attr.request_count, attr.local_used_u
+                        )
+                    });
+                } else {
+                    lines.push(format!("  {}: {:.1}% left", title, rem_pct));
+                }
+            }
+            Ok(lines.join("\n"))
+        }
         Command::Switch { selector, target } => {
             let account = snapshot.select(&selector)?;
             let runtime = tokio::runtime::Runtime::new()
@@ -310,6 +397,30 @@ fn execute(command: Command, json: bool) -> Result<String> {
                 serde_json::to_string(&summary).unwrap_or_default()
             } else {
                 picker::format_token_stats_human(&summary, picker::Lang::current(&data_dir()?))
+            })
+        }
+        Command::RefreshProfile(selector) => {
+            let account = snapshot.select(&selector)?;
+            let runtime = tokio::runtime::Runtime::new()
+                .map_err(|_| CliError::data("Could not start the profile-refresh runtime."))?;
+            let result = runtime
+                .block_on(crate::modules::account_avatar::refresh_account_profile(account.id.clone()))
+                .map_err(|error| profile_error(&error))?;
+            Ok(if json {
+                serde_json::json!({
+                    "schema_version": 1,
+                    "account_id": result.account_id,
+                    "name": result.name,
+                    "avatar_updated": result.avatar_updated
+                })
+                .to_string()
+            } else {
+                let name = output::terminal_text(result.name.as_deref().unwrap_or(&account.email));
+                if result.avatar_updated {
+                    format!("Updated Google name and avatar for {name}.")
+                } else {
+                    format!("Updated Google name for {name}; avatar refresh failed. Retry to update the avatar.")
+                }
             })
         }
         Command::Refresh(selector) => {
@@ -392,6 +503,19 @@ fn execute(command: Command, json: bool) -> Result<String> {
             ))
         }
         _ => unreachable!(),
+    }
+}
+
+// The shared backend also returns only fixed codes; retain a terminal allow-list.
+fn profile_error(error: &str) -> CliError {
+    match error {
+        "profile_account_missing" => CliError::missing(),
+        "profile_identity_mismatch" => CliError::data("Google returned a different account; the profile was not updated."),
+        "profile_account_changed" => CliError::data("The saved account changed during profile refresh. Reload and retry."),
+        "profile_refresh_failed" => CliError::data("Could not refresh account authorization. Sign in again if needed."),
+        "profile_fetch_failed" => CliError::data("Could not read the Google profile. Check the connection and retry."),
+        "profile_save_failed" => CliError::data("Could not save the Google profile."),
+        _ => CliError::data("Could not update the Google profile."),
     }
 }
 
@@ -540,6 +664,14 @@ mod tests {
         assert_eq!(
             parse_test(&["stats", "--json"]).unwrap(),
             (Command::Stats, true)
+        );
+        assert_eq!(
+            parse_test(&["meter", "--json"]).unwrap(),
+            (Command::Meter(None), true)
+        );
+        assert_eq!(
+            parse_test(&["meter", "a@example.invalid"]).unwrap(),
+            (Command::Meter(Some("a@example.invalid".into())), false)
         );
         assert_eq!(
             parse_test(&["refresh"]).unwrap(),

@@ -26,6 +26,12 @@ export async function getAccountDashboardSnapshot(): Promise<DashboardSnapshot> 
     return await invoke<DashboardSnapshot>('get_account_dashboard_snapshot');
 }
 
+export interface ProfileRefreshResult { account_id: string; name: string | null; avatar_updated: boolean }
+/** Explicit user action: refresh Google profile only, without a model request. */
+export async function refreshAccountProfile(accountId: string): Promise<ProfileRefreshResult> {
+    return await invoke<ProfileRefreshResult>('refresh_account_profile', { accountId });
+}
+
 export async function getCurrentAccount(targetIde?: string): Promise<Account | null> {
     return await invoke('get_current_account', { targetIde });
 }
@@ -174,6 +180,14 @@ export async function updateAccountLabel(accountId: string, label: string): Prom
     return await invoke('update_account_label', { accountId, label });
 }
 
+
+export async function toggleAccountDisabled(accountId: string): Promise<boolean> {
+    return await invoke('toggle_account_disabled', { accountId });
+}
+
+export async function setAccountsDisabled(accountIds: string[], disabled: boolean): Promise<void> {
+    return await invoke('set_accounts_disabled', { accountIds, disabled });
+}
 
 export async function saveAccountExport(accountIds: string[], path: string): Promise<number> {
     return invoke('save_account_export', { accountIds, path });
